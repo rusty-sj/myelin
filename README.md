@@ -22,7 +22,7 @@ Myelin is what I wish I had.
 
 1. **Takes the noise off your plate.** Overnight it scans job boards, tracks deadlines, drafts forms and follows up on admin. It never presses submit; anything that needs you comes back ready for one tap.
 2. **Helps you find your direction.** It lays out your options, facts and trade-offs. You make the decision. Myelin will not think for you.
-3. **Protects time for what grows you.** Deep work, reading, studying, learning an instrument, meeting people. It plans these into your day and guards them.
+3. **Protects time for what grows you.** Deep work, reading, learning something new, picking up a musical instrument, going out and having real conversations. It plans these into your day and guards them.
 4. **Guards your focus.** Voice in, voice out, so there are no screens to drift into. A "where was I?" recap brings you back into depth in thirty seconds.
 
 ## Who it's for
@@ -31,10 +31,9 @@ Engineers who have lost depth to AI-era chores and constant switching. I am the 
 
 ## How I'll know it works
 
-By the end of this hackathon:
-- I know where I'm heading next (which role or fellowship).
-- My chores are handled without eating my days.
-- My days have room for reading, studying, touch typing and piano.
+- My chores get handled without eating my days.
+- I spend more of my time thinking, learning and creating.
+- My days have room for reading, music, and time with people.
 
 ## Built with Sarvam
 
