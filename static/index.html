@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Myelin</title>
+<style>
+  :root { --bg:#f7f5f0; --ink:#22211f; --muted:#7a766e; --line:#e3ded3; --you:#2f6f5e; --ai:#6b5ca5; --tog:#a0672b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:720px; margin:0 auto; padding:32px 20px 60px; }
+  header { display:flex; justify-content:space-between; align-items:baseline; }
+  h1 { font-size:22px; margin:0; letter-spacing:.5px; }
+  .tag { color:var(--muted); font-size:14px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:22px; margin:20px 0; }
+  .label { font-size:12px; text-transform:uppercase; letter-spacing:1px; color:var(--muted); margin-top:14px; }
+  .label:first-child { margin-top:0; }
+  .val { font-size:17px; min-height:1.5em; }
+  .empty { color:#b5b0a5; font-style:italic; }
+  .turn { display:inline-block; padding:4px 12px; border-radius:20px; font-size:14px; background:#e8f1ee; color:var(--you); }
+  .turn.ai { background:#eeebf7; color:var(--ai); }
+  ul { margin:4px 0 0; padding-left:20px; }
+  .idea .by { font-size:12px; padding:1px 8px; border-radius:10px; margin-left:6px; color:#fff; }
+  .by.you { background:var(--you); } .by.ai { background:var(--ai); } .by.together { background:var(--tog); }
+  .controls { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  button { font:inherit; border:1px solid var(--line); background:#fff; border-radius:10px; padding:10px 16px; cursor:pointer; }
+  button:hover { border-color:#c9c2b3; }
+  #talk { background:var(--ink); color:#fff; border:none; padding:14px 26px; font-size:17px; }
+  #talk.rec { background:#b3412f; }
+  input[type=text] { flex:1; min-width:200px; font:inherit; padding:10px 12px; border:1px solid var(--line); border-radius:10px; }
+  #reply { margin-top:14px; color:var(--ai); min-height:1.5em; }
+  #status { color:var(--muted); font-size:14px; min-height:1.3em; margin-top:8px; }
+  details { margin-top:10px; color:var(--muted); font-size:14px; }
+  .mine { font-size:13px; color:var(--muted); margin-top:10px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Myelin</h1>
+    <span class="tag">Get your depth back.</span>
+  </header>
+
+  <section class="card" id="card">
+    <div class="label">What we're solving</div><div class="val" id="goal"></div>
+    <div class="label">Where things stand</div><div class="val" id="stand"></div>
+    <div class="label">Whose turn</div><div class="val"><span class="turn" id="turn">you</span></div>
+    <div class="label">Next step</div><div class="val" id="next"></div>
+    <div class="label">Open questions</div><div class="val" id="questions"></div>
+    <div class="label">Ideas</div><div class="val" id="ideas"></div>
+    <div class="mine" id="mine"></div>
+    <div class="label">Parked for when you're back</div><div class="val" id="parked"></div>
+  </section>
+
+  <section class="card">
+    <div class="controls">
+      <button id="talk">Hold to talk</button>
+      <button id="where">Where was I?</button>
+    </div>
+    <div class="controls" style="margin-top:12px">
+      <input type="text" id="typed" placeholder="Or type your thought…">
+      <button id="send">Send</button>
+    </div>
+    <div class="controls" style="margin-top:12px">
+      <input type="text" id="parkText" placeholder="Stepping away? Park one line: what will you check when you're back?">
+      <button id="park">Park</button>
+    </div>
+    <div id="reply"></div>
+    <div id="status"></div>
+    <details><summary>Turn history</summary><div id="log"></div></details>
+  </section>
+  <button id="reset" style="font-size:13px;color:var(--muted)">Start a fresh thread</button>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const orEmpty = (v, e) => v ? esc(v) : `<span class="empty">${e}</span>`;
+
+function render(c) {
+  $("goal").innerHTML = orEmpty(c.goal, "Say what you're working on.");
+  $("stand").innerHTML = orEmpty(c.where_things_stand, "Nothing yet.");
+  $("next").innerHTML = orEmpty(c.next_step, "—");
+  $("parked").innerHTML = orEmpty(c.parked, "Nothing parked.");
+  const t = $("turn"); t.textContent = c.turn === "ai" ? "Myelin is working" : "Your turn"; t.className = "turn " + (c.turn === "ai" ? "ai" : "");
+  $("questions").innerHTML = c.open_questions?.length ? "<ul>" + c.open_questions.map(q => `<li>${esc(q)}</li>`).join("") + "</ul>" : '<span class="empty">None yet.</span>';
+  const ideas = c.ideas || [];
+  $("ideas").innerHTML = ideas.length ? "<ul>" + ideas.map(i => `<li class="idea">${esc(i.text)}<span class="by ${esc(i.by)}">${i.by === "you" ? "yours" : i.by === "ai" ? "AI" : "together"}</span></li>`).join("") + "</ul>" : '<span class="empty">None yet.</span>';
+  const mine = ideas.filter(i => i.by === "you").length;
+  $("mine").textContent = ideas.length ? `${mine} of ${ideas.length} ideas are yours.` : "";
+  $("log").innerHTML = (c.log || []).slice().reverse().map(l => `<div><b>${l.who === "you" ? "You" : "Myelin"}</b> · ${esc(l.at.slice(11,16))} · ${esc(l.text)}</div>`).join("");
+}
+
+async function call(path, body, isAudio) {
+  $("status").textContent = "Myelin is thinking… your turn to think too.";
+  $("turn").textContent = "Myelin is working"; $("turn").className = "turn ai";
+  const res = await fetch(path, { method: "POST", body: isAudio ? body : JSON.stringify(body || {}) });
+  const data = await res.json();
+  if (data.error) { $("status").textContent = data.error; render(await (await fetch("/api/card")).json()); return; }
+  render(data.card);
+  $("reply").textContent = data.reply;
+  $("status").textContent = "";
+  if (data.audio) new Audio("data:audio/mp3;base64," + data.audio).play();
+}
+
+// Hold to talk
+let rec, chunks = [];
+async function startRec() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  rec = new MediaRecorder(stream, { mimeType: "audio/webm" });
+  chunks = [];
+  rec.ondataavailable = e => chunks.push(e.data);
+  rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); call("/api/talk", new Blob(chunks, { type: "audio/webm" }), true); };
+  rec.start(); $("talk").classList.add("rec"); $("talk").textContent = "Listening… release to send";
+}
+function stopRec() { if (rec && rec.state === "recording") { rec.stop(); $("talk").classList.remove("rec"); $("talk").textContent = "Hold to talk"; } }
+$("talk").addEventListener("mousedown", startRec); $("talk").addEventListener("mouseup", stopRec); $("talk").addEventListener("mouseleave", stopRec);
+$("talk").addEventListener("touchstart", e => { e.preventDefault(); startRec(); }); $("talk").addEventListener("touchend", stopRec);
+
+$("send").onclick = () => { const t = $("typed").value.trim(); if (t) { $("typed").value = ""; call("/api/type", { text: t }); } };
+$("typed").addEventListener("keydown", e => { if (e.key === "Enter") $("send").click(); });
+$("park").onclick = () => { const t = $("parkText").value.trim(); if (t) { $("parkText").value = ""; call("/api/park", { text: t }); } };
+$("where").onclick = () => call("/api/where");
+$("reset").onclick = () => call("/api/reset");
+
+fetch("/api/card").then(r => r.json()).then(render);
+</script>
+</body>
+</html>

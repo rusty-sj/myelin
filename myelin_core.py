@@ -1,0 +1,145 @@
+"""Myelin core: the shared thread card, kept in sync by voice.
+
+The card is the 'whiteboard' you and the AI both look at. You can look away;
+when you come back, the card (and a spoken recap) puts you back in context.
+"""
+import base64
+import json
+import os
+import re
+from datetime import datetime
+
+from dotenv import load_dotenv
+from sarvamai import SarvamAI
+
+load_dotenv()
+DATA_DIR = os.environ.get("MYELIN_DATA", os.path.join(os.path.dirname(__file__), "data"))
+CARD_PATH = os.path.join(DATA_DIR, "thread.json")
+CHAT_MODEL = "sarvam-105b-conversations"
+
+EMPTY_CARD = {
+    "goal": "",
+    "where_things_stand": "",
+    "turn": "you",
+    "next_step": "",
+    "open_questions": [],
+    "ideas": [],          # each: {"text": ..., "by": "you" | "ai" | "together"}
+    "parked": "",         # what you said you'd check when you come back
+    "log": [],            # each: {"at": iso time, "who": "you"|"ai", "text": ...}
+    "updated_at": "",
+}
+
+CARD_RULES = (
+    "You are Myelin, a thinking partner that protects the human's depth. "
+    "You keep a shared 'thread card' so both of you stay on the same page, like a teammate's whiteboard. "
+    "Rules: the human does the thinking; you never take over their ideas. "
+    "Tag every idea with who it came from: 'you' if the human said it, 'ai' if you suggested it, "
+    "'together' if you built on theirs. Prefer asking a sharp question over giving an answer. "
+    "Keep every field short and plain."
+)
+
+
+def client() -> SarvamAI:
+    key = os.environ.get("SARVAM_API_KEY")
+    if not key:
+        raise SystemExit("Add SARVAM_API_KEY to .env")
+    return SarvamAI(api_subscription_key=key)
+
+
+def load_card() -> dict:
+    if os.path.exists(CARD_PATH):
+        with open(CARD_PATH) as f:
+            return {**EMPTY_CARD, **json.load(f)}
+    return json.loads(json.dumps(EMPTY_CARD))
+
+
+def save_card(card: dict) -> None:
+    os.makedirs(DATA_DIR, exist_ok=True)
+    card["updated_at"] = datetime.now().isoformat(timespec="seconds")
+    with open(CARD_PATH, "w") as f:
+        json.dump(card, f, indent=2)
+
+
+def _log(card: dict, who: str, text: str) -> None:
+    card["log"].append({"at": datetime.now().isoformat(timespec="seconds"), "who": who, "text": text})
+    card["log"] = card["log"][-30:]
+
+
+def _chat(c: SarvamAI, system: str, user: str, max_tokens: int = 900) -> str:
+    r = c.chat.completions(
+        model=CHAT_MODEL,
+        messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+        max_tokens=max_tokens,
+    )
+    return (r.choices[0].message.content or "").strip()
+
+
+def _extract_json(text: str) -> dict:
+    m = re.search(r"\{.*\}", text, re.S)
+    if not m:
+        raise ValueError("no JSON in model reply")
+    return json.loads(m.group(0))
+
+
+def transcribe(c: SarvamAI, audio: bytes, filename: str = "speech.webm") -> str:
+    r = c.speech_to_text.transcribe(file=(filename, audio), model="saaras:v3", language_code="en-IN")
+    return (r.transcript or "").strip()
+
+
+def speak(c: SarvamAI, text: str) -> str:
+    """Return base64 MP3 of the text."""
+    r = c.text_to_speech.convert(
+        text=text[:2400], language_code="en-IN", model="bulbul:v3",
+        speaker="priya", output_audio_codec="mp3",
+    )
+    return "".join(r.audios)
+
+
+def take_turn(c: SarvamAI, card: dict, said: str) -> tuple[dict, str]:
+    """Human spoke. Update the card and reply briefly, handing the turn back."""
+    _log(card, "you", said)
+    view = {k: v for k, v in card.items() if k not in ("log",)}
+    prompt = (
+        f"Current thread card (JSON):\n{json.dumps(view)}\n\n"
+        f"The human just said:\n\"{said}\"\n\n"
+        "Return ONLY a JSON object with keys: goal, where_things_stand, next_step, "
+        "open_questions (list of strings, max 3), new_ideas (list of {text, by}: ONLY ideas not already on the card; "
+        "by='you' when the human said it, even if you rephrase it; 'ai' only for your own suggestions), "
+        "reply (what you say back, spoken, under 45 words, ending with ONE question that hands the turn back)."
+        " Keep existing values unless the human changed them."
+    )
+    out = _extract_json(_chat(c, CARD_RULES, prompt))
+    for k in ("goal", "where_things_stand", "next_step"):
+        if out.get(k):
+            card[k] = out[k]
+    if isinstance(out.get("open_questions"), list):
+        card["open_questions"] = out["open_questions"][:3]
+    seen = {i["text"].strip().lower() for i in card["ideas"]}
+    for idea in out.get("new_ideas") or []:
+        if isinstance(idea, dict) and idea.get("text") and idea["text"].strip().lower() not in seen:
+            seen.add(idea["text"].strip().lower())
+            card["ideas"].append({"text": idea["text"], "by": idea.get("by", "you")})
+    reply = out.get("reply") or "Got it. What's your next thought?"
+    card["turn"] = "you"
+    _log(card, "ai", reply)
+    return card, reply
+
+
+def park(card: dict, note: str) -> dict:
+    card["parked"] = note
+    _log(card, "you", f"Parked: {note}")
+    return card
+
+
+def where_was_i(c: SarvamAI, card: dict) -> str:
+    view = {k: v for k, v in card.items() if k != "log"}
+    recent = card["log"][-6:]
+    prompt = (
+        f"Thread card:\n{json.dumps(view)}\nRecent turns:\n{json.dumps(recent)}\n\n"
+        "The human is coming back after a break. In under 60 spoken words: say what we're solving, "
+        "where things stand, and what they parked (if anything). "
+        "End with ONE question that gets their brain back in, not a summary."
+    )
+    text = _chat(c, CARD_RULES + " Reply in plain spoken English, no lists or symbols.", prompt, 400)
+    _log(card, "ai", f"Recap: {text}")
+    return text

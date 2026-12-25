@@ -40,14 +40,15 @@ Anyone who feels AI-era busywork and constant switching have made their work sha
 
 - **Sarvam's language model** (`sarvam-105b-conversations`) plans the day and writes the brief.
 - **Text-to-speech** (Bulbul) speaks the morning brief.
-- **Speech-to-text** (Saaras) listens to your check-ins *(in progress)*.
+- **Speech-to-text** (Saaras) listens when you talk.
 
 ## Try it
 
 ```
 pip install sarvamai python-dotenv
 echo "SARVAM_API_KEY=your_key" > .env
-python brief.py examples/plan.md out/brief.mp3
+python brief.py examples/plan.md out/brief.mp3   # spoken morning brief
+python app.py                                      # thread card app at http://localhost:8765
 ```
 
 Your plans stay in your own private files. This repo holds only code and sample data.
@@ -55,5 +56,6 @@ Your plans stay in your own private files. This repo holds only code and sample 
 ## Progress
 
 - **Day 1 (25 Dec):** a spoken morning brief from a plan file.
+- **Day 1 (25 Dec):** the thread card. You talk, Myelin keeps a shared whiteboard (goal, where things stand, whose turn, next step, open questions, and whose idea was whose), replies by voice and hands the turn back with a question. "Park" before you step away; "Where was I?" brings you back.
 
 *Built for the Sarvam Year-End Hackathon.*

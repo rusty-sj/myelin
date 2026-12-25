@@ -1,0 +1,70 @@
+"""Myelin local app: python app.py, then open http://localhost:8765
+
+Standard library server only. Your thread card is saved in data/ (never committed).
+"""
+import json
+import os
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import myelin_core as core
+
+PORT = int(os.environ.get("MYELIN_PORT", "8765"))
+STATIC = os.path.join(os.path.dirname(__file__), "static")
+SARVAM = core.client()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def _send(self, code: int, body: bytes, ctype: str) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, obj, code: int = 200) -> None:
+        self._send(code, json.dumps(obj).encode(), "application/json")
+
+    def _body(self) -> bytes:
+        return self.rfile.read(int(self.headers.get("Content-Length", 0)))
+
+    def do_GET(self):
+        if self.path in ("/", "/index.html"):
+            with open(os.path.join(STATIC, "index.html"), "rb") as f:
+                return self._send(200, f.read(), "text/html; charset=utf-8")
+        if self.path == "/api/card":
+            return self._json(core.load_card())
+        self._send(404, b"not found", "text/plain")
+
+    def do_POST(self):
+        try:
+            card = core.load_card()
+            if self.path == "/api/talk":
+                said = core.transcribe(SARVAM, self._body())
+                if not said:
+                    return self._json({"error": "I didn't catch that. Try again?"}, 400)
+                card, reply = core.take_turn(SARVAM, card, said)
+            elif self.path == "/api/type":
+                said = json.loads(self._body()).get("text", "").strip()
+                card, reply = core.take_turn(SARVAM, card, said)
+            elif self.path == "/api/park":
+                note = json.loads(self._body()).get("text", "").strip()
+                card = core.park(card, note)
+                reply = "Parked. Go rest; I'll keep the thread."
+            elif self.path == "/api/where":
+                reply = core.where_was_i(SARVAM, card)
+            elif self.path == "/api/reset":
+                card, reply = json.loads(json.dumps(core.EMPTY_CARD)), "Fresh thread. What are we solving?"
+            else:
+                return self._send(404, b"not found", "text/plain")
+            core.save_card(card)
+            self._json({"card": card, "reply": reply, "audio": core.speak(SARVAM, reply)})
+        except Exception as e:  # keep the demo alive; show the error in the UI
+            self._json({"error": str(e)[:300]}, 500)
+
+    def log_message(self, *args):
+        pass
+
+
+if __name__ == "__main__":
+    print(f"Myelin running at http://localhost:{PORT}")
+    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
