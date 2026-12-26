@@ -421,7 +421,98 @@ def evidence_from_email(emails: list) -> list:
     return ticked
 
 
+# ---------- understanding what you say ----------
+
+INTERPRET = (
+    "You help a person work through their tasks. You get the CURRENT task (with its steps), the next few tasks, "
+    "and what the person just said, in their own words. Work out what they want. Return ONLY JSON:\n"
+    "{\"action\": one of "
+    "\"start\" (begin the current task), "
+    "\"step_done\" (they finished the current step), "
+    "\"task_done\" (a task is finished; set \"task\" to which one, by its number), "
+    "\"later\" (set the current task aside; set \"when\" to their words like 'in 2 hours', 'at 10 pm', 'tomorrow', or '' ), "
+    "\"drop\" (they don't want to do a task at all; set \"task\" by number), "
+    "\"switch\" (they want to work on another listed task now; set \"task\" by number), "
+    "\"other_work\" (they want to do something not in the list first, e.g. keep building; set \"when\" if they said), "
+    "\"note\" (they're giving information about the current task, e.g. 'I already recorded it'), "
+    "\"question\" (anything else: answer it), "
+    "\"reply\": one or two short, warm sentences to say back, "
+    "\"task\": number or null, \"when\": string}.\n"
+    "Never invent facts. If they mention a deadline, respect it."
+)
+
+
+def _brief(t: dict) -> str:
+    return "a private task" if t["private"] else _clean(t["title"])
+
+
+def interpret(sarvam, said: str) -> str:
+    """Understand free speech about tasks and act on it. Returns what to say back."""
+    state = load()
+    n = next_up(state)
+    cur = n["task"]
+    now_iso = datetime.now().isoformat(timespec="minutes")
+    aside = [t for t in state["tasks"].values() if t["status"] == "open" and not t.get("merged_into")
+             and (t.get("snooze_until") or "") > now_iso]
+    others = [t for t in ranked(state) if not cur or t["id"] != cur["id"]][:6]
+    numbered = {}
+    if cur:
+        numbered[1] = cur
+    for t in aside + others:
+        numbered[len(numbered) + 1] = t
+
+    def view(i, t):
+        return {"number": i, "task": _brief(t),
+                "details": "" if t["private"] else _clean(t["detail"])[:300],
+                "due": _when(t["due"]), "set_aside": t in aside,
+                "steps": [{"text": "a step" if t["private"] else x["text"], "done": x["done"]} for x in t.get("steps", [])]}
+    ctx = {"current_task_number": 1 if cur else None,
+           "tasks": [view(i, t) for i, t in numbered.items()],
+           "now": datetime.now().strftime("%a %d %b, %-I:%M %p")}
+    out = core._extract_json(core._chat(sarvam, INTERPRET + " Task numbers refer to the 'tasks' list; "
+                                        "always set \"task\" to the number of the task they mean (the current one is 1).",
+                                        json.dumps({"context": ctx, "they_said": said}), 700))
+    target = numbered.get(out.get("task")) if isinstance(out.get("task"), int) else None
+    action, reply, when = out.get("action", "question"), out.get("reply", ""), out.get("when") or ""
+    target = numbered.get(out.get("task")) if isinstance(out.get("task"), int) else None
+
+    if action == "start":
+        return "ACCEPT"
+    if action == "step_done":
+        return step_done()
+    if action == "task_done":
+        return finish((target or cur)["id"], "you said it's done") if (target or cur) else reply
+    if action == "later":
+        if "tomorrow" in when.lower() and n["due_label"] != "today":
+            return later()
+        return later_today(when or said)
+    if action == "other_work":
+        if cur and cur["status"] == "open":
+            msg = later_today(when or said)  # "Sure. I'll bring back X at 9:30 PM. What would you like..."
+            back = msg.split(". ")[1] if msg.count(". ") >= 2 else ""
+            return f"Sounds good, let's keep working. {back}." if back else "Sounds good, let's keep working."
+        return reply or "Sure. What are we working on?"
+    if action == "drop":
+        if not target:
+            return "Which task should I drop?"
+        t = state["tasks"][target["id"]]
+        t.update(status="dropped", done_at=datetime.now().isoformat(timespec="minutes"))
+        state["current"] = None
+        save(state)
+        return f"Dropped: {t['title']}. " + propose_line(next_up(load()))
+    if action == "switch" and target:
+        state["current"] = target["id"]
+        state["tasks"][target["id"]]["snooze_until"] = ""
+        save(state)
+        return f"Switching to {target['title']}. Want to start it now?"
+    if action == "note" and (target or cur):
+        state["tasks"][(target or cur)["id"]].setdefault("notes", []).append(said)
+        save(state)
+    return reply or "Okay."
+
+
 # ---------- voice ----------
+
 
 YES = re.compile(r"^\s*(yes|yeah|yep|sure|ok(ay)?|let'?s (do|go|start)|go ahead|start|take it)\b", re.I)
 LATER_TODAY = re.compile(r"(more work|something else|other (stuff|things|work)|before (the|that|this|we)|"
@@ -432,7 +523,10 @@ NEXT = re.compile(r"\b(what'?s next|what next|next task|what should i do|what no
 
 
 def handle(sarvam, said: str):
-    """Return a reply if this was about tasks, else None (so normal chat handles it)."""
+    """Instant shortcuts for very short replies; anything else is understood by Sarvam in interpret()."""
+    words = len(said.split())
+    if words > 4:
+        return None
     if NEXT.search(said):
         return propose_line(next_up(load()))
     if YES.search(said):

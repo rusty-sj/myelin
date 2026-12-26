@@ -140,7 +140,10 @@ class Handler(BaseHTTPRequestHandler):
                             threading.Thread(target=run_inbox_job, daemon=True).start()
                         reply = "On it. Reading your inbox privately. The details will appear below."
                 else:
-                    card, reply = core.take_turn(SARVAM, card, said)
+                    reply = tasks.interpret(SARVAM, said)
+                    if reply == "ACCEPT":
+                        run_job(lambda p: tasks.accept(SARVAM, p), "Starting the task…")
+                        reply = "Let's do it. Give me a moment to set it up."
                 reply_said = said
             elif self.path == "/api/task":
                 action = json.loads(self._body()).get("action")

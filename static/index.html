@@ -67,6 +67,7 @@
   .btn { border:none; border-radius:10px; padding:9px 16px; font:inherit; font-size:15px; cursor:pointer; }
   .btn.primary { background:var(--ink); color:#fff; }
   .btn.ghost { background:none; border:1px solid var(--line); color:var(--muted); }
+  .say { width:100%; margin-top:14px; font:inherit; font-size:14px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--bg); }
   .voicehint { color:var(--muted); font-size:12px; margin-top:10px; }
   .after { color:var(--muted); font-size:14px; margin:12px 4px 0; }
   .privacy { margin-top:30px; padding-top:12px; border-top:1px solid var(--line); color:var(--muted); font-size:13px; }
@@ -163,7 +164,7 @@ function renderNext(n) {
     }).join("")}</ul>` : "";
   const actions = steps.length
     ? `<button class="btn primary" onclick="taskAction('done')">✓ Done with this step</button><button class="btn ghost" onclick="taskAction('later_today')">Later today</button>`
-    : `<button class="btn primary" onclick="taskAction('accept')">Let's do it</button><button class="btn ghost" onclick="taskAction('later_today')">Later today</button><button class="btn ghost" onclick="taskAction('later')">Tomorrow</button>`;
+    : `<button class="btn primary" onclick="taskAction('accept')">Let's do it</button><button class="btn ghost" onclick="taskAction('later_today')">Not now</button>`;
   $("nextCard").innerHTML = `
     <div class="label"><span>Next up</span>${n.due_label ? `<span class="due">due ${esc(n.due_label)}</span>` : ""}</div>
     <h2>${esc(t.title)}</h2>
@@ -171,7 +172,8 @@ function renderNext(n) {
     <div class="src">From ${esc(t.source)}${t.link ? ` · <a href="${esc(t.link)}" target="_blank">open ↗</a>` : ""}${t.private ? " · 🔒 private, planned on this Mac" : ""}</div>
     ${stepHtml}
     <div class="actions">${actions}</div>
-    <div class="voicehint">Or just say: “let's do it” · “let's do some more work first” · “at 10 pm” · “tomorrow” · “done” · “what's next?”</div>`;
+    <input class="say" id="sayBox" placeholder="Or tell Myelin anything: “let's first fix the UI”, “I already recorded it”, “do a16z before this”…"
+      onkeydown="if(event.key==='Enter'&&this.value.trim()){post('/api/type',{text:this.value.trim()});this.value='';}">`;
   const back = (n.coming_back || []).map(c => `⏰ ${esc(c.title)} comes back at ${esc(c.at)}`).join("<br>");
   $("after").innerHTML = (back ? back + "<br>" : "") + (n.after.length ? "After that: " + n.after.map(a => esc(a.title) + (a.due ? ` (${esc(a.due)})` : "")).join(" · ") : "");
   $("allHead").textContent = `Full list (${n.open_count})`;
@@ -290,7 +292,7 @@ function stop() {
 // One click to start, one click to stop (space bar works the same way)
 const toggle = () => recording ? stop() : start();
 $("mic").addEventListener("click", toggle);
-document.addEventListener("keydown", e => { if (e.code === "Space" && !e.repeat && document.activeElement.tagName !== "INPUT") { e.preventDefault(); toggle(); } });
+document.addEventListener("keydown", e => { if (e.code === "Space" && !e.repeat && !["INPUT","TEXTAREA"].includes(document.activeElement.tagName)) { e.preventDefault(); toggle(); } });
 
 $("allToggle").onclick = () => { const open = $("all").classList.toggle("folded"); $("allToggle").textContent = open ? "show ▸" : "hide ▾"; };
 $("waitToggle").onclick = () => { const w = $("waiting"); const open = w.classList.toggle("folded"); $("waitToggle").textContent = open ? "show ▸" : "hide ▾"; };
