@@ -143,3 +143,30 @@ def where_was_i(c: SarvamAI, card: dict) -> str:
     text = _chat(c, CARD_RULES + " Reply in plain spoken English, no lists or symbols.", prompt, 400)
     _log(card, "ai", f"Recap: {text}")
     return text
+
+
+TOOLS = [{
+    "type": "function",
+    "function": {
+        "name": "check_inbox",
+        "description": "Read the user's recent email (Gmail, inbox, mail) privately and tell them what needs action.",
+        "parameters": {"type": "object", "properties": {}, "required": []},
+    },
+}]
+
+
+def route(c: SarvamAI, said: str) -> str:
+    """Let Sarvam's model decide whether the request needs a tool. Returns a tool name or ''."""
+    if re.search(r"\b(g-?mail|inbox|e-?mails?|mails?)\b", said, re.I):
+        return "check_inbox"
+    try:
+        r = c.chat.completions(
+            model=CHAT_MODEL,
+            messages=[{"role": "system", "content": "Decide if the user's request needs a tool. Call one only if it clearly does."},
+                      {"role": "user", "content": said}],
+            tools=TOOLS, max_tokens=200,
+        )
+        calls = getattr(r.choices[0].message, "tool_calls", None) or []
+        return calls[0].function.name if calls else ""
+    except Exception:
+        return ""

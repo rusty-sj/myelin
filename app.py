@@ -50,7 +50,7 @@ class Handler(BaseHTTPRequestHandler):
                     said = json.loads(self._body()).get("text", "").strip()
                 if not said:
                     return self._json({"error": "I didn't catch that. Try again?"}, 400)
-                if re.search(r"\b(inbox|e-?mails?|mail)\b", said, re.I):
+                if core.route(SARVAM, said) == "check_inbox":
                     reply = home.check_inbox(SARVAM)["reply"]
                 else:
                     card, reply = core.take_turn(SARVAM, card, said)
