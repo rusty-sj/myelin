@@ -6,6 +6,9 @@ import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import re
+
+import home
 import myelin_core as core
 
 PORT = int(os.environ.get("MYELIN_PORT", "8765"))
@@ -33,19 +36,28 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, f.read(), "text/html; charset=utf-8")
         if self.path == "/api/card":
             return self._json(core.load_card())
+        if self.path == "/api/home":
+            return self._json(home.home())
         self._send(404, b"not found", "text/plain")
 
     def do_POST(self):
         try:
             card = core.load_card()
-            if self.path == "/api/talk":
-                said = core.transcribe(SARVAM, self._body())
+            if self.path in ("/api/talk", "/api/type"):
+                if self.path == "/api/talk":
+                    said = core.transcribe(SARVAM, self._body())
+                else:
+                    said = json.loads(self._body()).get("text", "").strip()
                 if not said:
                     return self._json({"error": "I didn't catch that. Try again?"}, 400)
-                card, reply = core.take_turn(SARVAM, card, said)
-            elif self.path == "/api/type":
-                said = json.loads(self._body()).get("text", "").strip()
-                card, reply = core.take_turn(SARVAM, card, said)
+                if re.search(r"\b(inbox|e-?mails?|mail)\b", said, re.I):
+                    reply = home.check_inbox(SARVAM)["reply"]
+                else:
+                    card, reply = core.take_turn(SARVAM, card, said)
+                reply_said = said
+            elif self.path == "/api/done":
+                home.mark_done(json.loads(self._body()).get("n"))
+                return self._json(home.home())
             elif self.path == "/api/park":
                 note = json.loads(self._body()).get("text", "").strip()
                 card = core.park(card, note)
@@ -57,7 +69,8 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 return self._send(404, b"not found", "text/plain")
             core.save_card(card)
-            self._json({"card": card, "reply": reply, "audio": core.speak(SARVAM, reply)})
+            self._json({"card": card, "reply": reply, "said": locals().get("reply_said", ""),
+                        "home": home.home(), "audio": core.speak(SARVAM, reply)})
         except Exception as e:  # keep the demo alive; show the error in the UI
             self._json({"error": str(e)[:300]}, 500)
 
