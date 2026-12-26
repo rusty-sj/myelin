@@ -23,6 +23,19 @@ SARVAM = core.client()
 
 
 JOB = {"state": "idle", "progress": "", "reply": "", "audio": ""}
+CHAT_PATH = os.path.join(os.path.dirname(__file__), "data", "chat.json")
+
+
+def chat_log(who: str, text: str) -> None:
+    """Keep the conversation on screen (last 40 lines, on this Mac)."""
+    try:
+        with open(CHAT_PATH) as f:
+            items = json.load(f)
+    except (OSError, ValueError):
+        items = []
+    items.append({"who": who, "text": text, "at": time.strftime("%H:%M")})
+    with open(CHAT_PATH, "w") as f:
+        json.dump(items[-40:], f)
 
 
 LOCK = threading.Lock()
@@ -37,6 +50,7 @@ def run_inbox_job(quiet: bool = False):
             result = inbox.check(SARVAM, progress=progress)
             tasks.rebuild(SARVAM)
             if not quiet:
+                chat_log("myelin", result["spoken"])
                 JOB.update(state="done", progress="", reply=result["spoken"], audio=core.speak(SARVAM, result["spoken"]))
         except Exception as e:
             print("inbox check failed:", e, flush=True)
@@ -65,6 +79,7 @@ def run_job(fn, label="Working…"):
             except Exception as e:
                 print("job failed:", e, flush=True)
                 reply = f"Something went wrong: {str(e)[:150]}"
+            chat_log("myelin", reply)
             JOB.update(state="done", progress="", reply=reply, audio=core.speak(SARVAM, reply))
     threading.Thread(target=work, daemon=True).start()
     return True
@@ -98,6 +113,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, f.read(), "text/html; charset=utf-8")
         if self.path == "/api/card":
             return self._json(core.load_card())
+        if self.path == "/api/chat":
+            try:
+                with open(CHAT_PATH) as f:
+                    return self._json(json.load(f))
+            except (OSError, ValueError):
+                return self._json([])
         if self.path == "/api/home":
             return self._json(home.home())
         if self.path == "/api/next":
@@ -193,6 +214,12 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 return self._send(404, b"not found", "text/plain")
             core.save_card(card)
+            if locals().get("reply_said"):
+                chat_log("you", reply_said)
+            elif self.path == "/api/task":
+                chat_log("you", {"accept": "Let's do it", "later": "Not now", "later_today": "Not now",
+                                 "done": "Done with this step"}.get(action, action))
+            chat_log("myelin", reply)
             self._json({"card": card, "reply": reply, "said": locals().get("reply_said", ""),
                         "home": home.home(), "audio": core.speak(SARVAM, reply)})
         except Exception as e:  # keep the demo alive; show a readable error in the UI

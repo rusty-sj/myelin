@@ -519,7 +519,9 @@ def work_during_break(sarvam, progress=lambda m: None) -> None:
         save(state)
         import home
         made = sum(1 for x in t["steps"] if x.get("output"))
-        home.log_handled(f"Prepared: {t['title']}", f"{made} draft{'s' if made != 1 else ''}, {sum(1 for x in t['steps'] if x['who'] == 'you')} steps for you")
+        first = next((x["output"] for x in reversed(t["steps"]) if x.get("output")), "")
+        home.log_handled(f"Prepared: {t['title']}", f"{made} draft{'s' if made != 1 else ''} ready",
+                         f"/api/work/{first}" if first else "")
     state = load()
     if state.get("away"):
         state["away"]["status"] = "finished"

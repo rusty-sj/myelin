@@ -40,9 +40,11 @@ def log_privacy(sent: int, kept: int) -> None:
     _write(PRIVACY_PATH, log)
 
 
-def log_handled(text: str, detail: str = "") -> None:
+def log_handled(text: str, detail: str = "", link: str = "") -> None:
+    from datetime import datetime
     items = _read(HANDLED_PATH, [])
-    items.append({"text": text, "detail": detail, "on": date.today().isoformat()})
+    items.append({"text": text, "detail": detail, "link": link, "on": date.today().isoformat(),
+                  "at": datetime.now().strftime("%-I:%M %p")})
     _write(HANDLED_PATH, items[-50:])
 
 
@@ -66,13 +68,9 @@ def home() -> dict:
     for h in reversed(_read(HANDLED_PATH, [])):  # newest first, one line per kind of task
         if h["text"] not in seen:
             seen.add(h["text"]); handled.append(h)
-    handled = handled[:5]
+    handled = [h for h in handled if h.get("on") == date.today().isoformat()][:6]
     work = sorted(glob.glob(os.path.join(DATA, "work", "*.md")))
-    if triage:
-        handled.insert(0, {"text": f"Sorted {len(triage)} items from your list", "detail": "on this Mac"})
-    for w in work:
-        first = open(w).readline().lstrip("# ").strip()
-        handled.append({"text": first or os.path.basename(w), "detail": "ready for your review"})
+
     privacy = _read(PRIVACY_PATH, {}).get(date.today().isoformat(), {"sent": 0, "kept": 0})
     card = core.load_card()
     return {

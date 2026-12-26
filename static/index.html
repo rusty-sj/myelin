@@ -5,297 +5,240 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Myelin</title>
 <style>
-  :root { --bg:#f6f4ef; --ink:#1f1e1c; --muted:#8a857b; --line:#e6e1d6; --accent:#2f6f5e; --soft:#eef4f1; }
+  :root { --bg:#f6f4ef; --ink:#1f1e1c; --muted:#8a857b; --line:#e6e1d6; --accent:#2f6f5e; --soft:#eef4f1; --warn:#b3412f; }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 -apple-system, "SF Pro Text", "Segoe UI", sans-serif; }
-  main { max-width:620px; margin:0 auto; padding:36px 22px 60px; }
-  header { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:28px; }
-  h1 { font-size:20px; margin:0; font-weight:600; letter-spacing:.3px; }
-  .date { color:var(--muted); font-size:14px; }
-
-  .hero { text-align:center; padding:26px 0 30px; }
-  #mic { width:88px; height:88px; border-radius:50%; border:none; background:var(--ink); color:#fff; font-size:34px; cursor:pointer; transition:transform .15s, background .15s; }
-  #mic:hover { transform:scale(1.04); }
-  #mic.rec { background:#b3412f; transform:scale(1.08); }
-  #mic.busy { background:var(--muted); }
-  .prompt { font-size:20px; margin-top:14px; }
-  .hint { color:var(--muted); font-size:13px; margin-top:4px; }
-  #parked { display:none; margin:16px auto 0; max-width:440px; background:var(--soft); border-radius:12px; padding:10px 14px; font-size:14px; }
-  #parked button { margin-left:6px; }
-  #heard { color:var(--muted); font-size:14px; margin-top:16px; min-height:1.2em; font-style:italic; }
-  #reply { font-size:17px; margin-top:6px; min-height:1.4em; color:var(--accent); }
-
-  section { margin-top:26px; }
-  .head { display:flex; justify-content:space-between; align-items:center; font-size:12px; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); border-bottom:1px solid var(--line); padding-bottom:6px; margin-bottom:8px; }
-  .head button { font-size:12px; text-transform:none; letter-spacing:0; }
-  .row { display:flex; gap:12px; align-items:flex-start; padding:8px 0; }
-  .row .tick { flex:none; margin-top:1px; border:1px solid #cfc8ba; border-radius:999px; background:#fff; cursor:pointer; padding:2px 10px; font-size:12px; color:var(--muted); }
-  .row .tick:hover { border-color:var(--accent); color:var(--accent); background:var(--soft); }
-  #toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:var(--ink); color:#fff; padding:9px 16px; border-radius:10px; font-size:14px; display:none; }
-  #toast button { color:#9fd6c4; margin-left:10px; }
-  .row .text { flex:1; }
-  .row .why { color:var(--muted); font-size:13px; }
-  .done-mark { color:var(--accent); flex:none; width:20px; text-align:center; }
-  .empty { color:var(--muted); font-size:14px; padding:8px 0; }
-  .folded { display:none; }
+  main { max-width:640px; margin:0 auto; padding:28px 22px 130px; }
+  a { color:var(--accent); text-decoration:none; }
   button.link { background:none; border:none; color:var(--muted); cursor:pointer; font:inherit; padding:0; }
   button.link:hover { color:var(--ink); }
-  .mail { padding:10px 0; border-bottom:1px solid var(--line); }
-  .mail:last-child { border-bottom:none; }
-  .mail .t { font-weight:600; }
-  .mail .do { margin-top:2px; }
-  .mail .meta { color:var(--muted); font-size:13px; margin-top:2px; }
-  .mail .due { color:#b3412f; font-weight:600; }
-  .mail a, .fyi a { color:var(--accent); text-decoration:none; font-size:13px; }
-  .fyi { padding:4px 0; font-size:14px; }
-  .card { background:#fff; border:1px solid var(--line); border-radius:16px; padding:20px 22px; box-shadow:0 1px 3px rgba(0,0,0,.04); }
-  .card .label { font-size:12px; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); display:flex; justify-content:space-between; }
-  .card .due { color:#b3412f; font-weight:600; letter-spacing:0; text-transform:none; font-size:13px; }
-  .card h2 { font-size:21px; margin:6px 0 4px; font-weight:600; line-height:1.3; }
+
+  header { display:flex; justify-content:space-between; align-items:baseline; }
+  h1 { font-size:20px; margin:0; font-weight:600; }
+  .top { color:var(--muted); font-size:13px; }
+  .tagline { color:var(--muted); margin:4px 0 26px; }
+
+  .label { font-size:12px; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px; }
+  .due { color:var(--warn); font-weight:600; letter-spacing:0; text-transform:none; font-size:13px; }
+
+  .card { background:#fff; border:1px solid var(--line); border-radius:16px; padding:18px 20px; box-shadow:0 1px 3px rgba(0,0,0,.04); }
+  .card h2 { font-size:20px; margin:0 0 4px; font-weight:600; line-height:1.3; }
   .card .why { color:var(--muted); font-size:14px; }
-  .card .src { color:var(--muted); font-size:13px; margin-top:6px; }
-  .card a { color:var(--accent); text-decoration:none; }
-  .steps { margin:14px 0 4px; padding:0; list-style:none; }
-  .steps li { padding:5px 0; display:flex; gap:10px; }
+  .card .src { color:var(--muted); font-size:13px; margin-top:4px; }
+  .steps { margin:12px 0 0; padding:0; list-style:none; }
+  .steps li { padding:4px 0; display:flex; gap:10px; }
   .steps .ic { width:18px; flex:none; text-align:center; color:var(--muted); }
   .steps li.done { color:var(--muted); }
   .steps li.done .ic { color:var(--accent); }
   .steps li.now { font-weight:600; }
-  .steps li.now .ic { color:var(--ink); }
   .who { font-size:11px; color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:0 6px; margin-left:6px; font-weight:400; }
-  .actions { display:flex; gap:10px; margin-top:16px; }
-  .btn { border:none; border-radius:10px; padding:9px 16px; font:inherit; font-size:15px; cursor:pointer; }
+  .actions { display:flex; gap:10px; margin-top:14px; }
+  .btn { border:none; border-radius:10px; padding:8px 15px; font:inherit; font-size:15px; cursor:pointer; }
   .btn.primary { background:var(--ink); color:#fff; }
   .btn.ghost { background:none; border:1px solid var(--line); color:var(--muted); }
-  .saywrap { position:relative; margin-top:14px; }
-  .saywrap .say { margin-top:0; padding-right:48px; }
-  .inmic { position:absolute; right:6px; top:50%; transform:translateY(-50%); width:34px; height:34px; border-radius:50%; border:none; background:var(--ink); color:#fff; cursor:pointer; font-size:15px; }
-  .inmic.rec { background:#b3412f; }
-  .say { width:100%; margin-top:14px; font:inherit; font-size:14px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--bg); }
-  .voicehint { color:var(--muted); font-size:12px; margin-top:10px; }
-  .after { color:var(--muted); font-size:14px; margin:12px 4px 0; }
-  .privacy { margin-top:30px; padding-top:12px; border-top:1px solid var(--line); color:var(--muted); font-size:13px; }
-  .more { margin-top:6px; }
-  input.park { width:100%; margin-top:10px; font:inherit; font-size:14px; padding:9px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; display:none; }
+  .then { color:var(--muted); font-size:14px; margin:10px 4px 0; }
+
+  section { margin-top:28px; }
+  .act { display:flex; gap:10px; padding:6px 0; font-size:15px; }
+  .act .ic { width:18px; flex:none; text-align:center; }
+  .d { color:var(--muted); font-size:13px; }
+  .empty { color:var(--muted); font-size:14px; }
+  .spin { display:inline-block; animation:spin 1.6s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  .divider { display:flex; align-items:center; gap:12px; color:var(--muted); font-size:12px; letter-spacing:1.2px; text-transform:uppercase; margin:32px 0 10px; }
+  .divider::before, .divider::after { content:""; flex:1; border-top:1px solid var(--line); }
+  .msg { display:flex; margin:8px 0; }
+  .msg .b { max-width:82%; padding:8px 13px; border-radius:14px; font-size:15px; }
+  .msg.you { justify-content:flex-end; }
+  .msg.you .b { background:var(--ink); color:#fff; border-bottom-right-radius:4px; }
+  .msg.myelin .b { background:#fff; border:1px solid var(--line); border-bottom-left-radius:4px; }
+  .msg.live .b { opacity:.6; font-style:italic; }
+
+  .all { margin-top:8px; }
+  .all div { font-size:14px; padding:3px 0; }
+  .folded { display:none; }
+
+  .bar { position:fixed; left:0; right:0; bottom:0; background:linear-gradient(transparent, var(--bg) 30%); padding:26px 0 18px; }
+  .bar .in { max-width:640px; margin:0 auto; padding:0 22px; position:relative; }
+  .bar input { width:100%; font:inherit; padding:14px 60px 14px 16px; border:1px solid #d8d2c5; border-radius:16px; background:#fff; box-shadow:0 2px 10px rgba(0,0,0,.06); }
+  .bar input:focus { outline:none; border-color:var(--accent); }
+  #mic { position:absolute; right:30px; top:6px; width:40px; height:40px; border-radius:50%; border:none; background:var(--ink); color:#fff; cursor:pointer; font-size:17px; }
+  #mic.rec { background:var(--warn); }
+  #mic.busy { background:var(--muted); }
+  .bar .hint { text-align:center; color:var(--muted); font-size:12px; margin-top:6px; }
+  .privacy { color:var(--muted); font-size:13px; margin-top:26px; }
 </style>
 </head>
 <body>
 <main>
   <header>
     <h1>Myelin</h1>
-    <span class="date"><button class="link" id="muteBtn"></button> · <span id="today"></span></span>
+    <span class="top"><button class="link" id="muteBtn"></button> · <span id="today"></span></span>
   </header>
+  <div class="tagline">You think. Myelin does the busywork.</div>
 
-  <div class="hero">
-    <button id="mic" title="Click to talk">🎙</button>
-    <div class="prompt" id="prompt">What's on your mind?</div>
-    <div class="hint" id="hint">Click to talk · click again to stop (or press space)</div>
-    <div id="parked"></div>
-    <div id="heard"></div>
-    <div id="reply"></div>
-  </div>
-
-  <section id="nextSec">
-    <div class="card" id="nextCard"></div>
-    <div class="after" id="after"></div>
-  </section>
+  <div class="label"><span id="needsLabel">Needs you</span><span id="dueLabel"></span></div>
+  <div class="card" id="card"></div>
+  <div class="then" id="then"></div>
 
   <section>
-    <div class="head"><span>Handled for you</span></div>
-    <div id="handled"></div>
+    <div class="label"><span>Myelin is handling</span></div>
+    <div id="activity"></div>
   </section>
+
+  <div class="divider">conversation</div>
+  <div id="chat"></div>
 
   <section>
-    <div class="head"><span id="waitHead">Waiting on others</span><button class="link" id="waitToggle">show ▸</button></div>
-    <div id="waiting" class="folded"></div>
+    <button class="link" id="allToggle">See everything on your list ▸</button>
+    <div class="all folded" id="all"></div>
   </section>
-
-  <section>
-    <div class="head"><span id="allHead">Full list</span><button class="link" id="allToggle">show ▸</button></div>
-    <div id="all" class="folded"></div>
-  </section>
-
   <div class="privacy" id="privacy"></div>
-  <div style="margin-top:10px"><button class="link" id="stepAway">Stepping away? Park a note ▸</button></div>
-  <input class="park" id="parkText" placeholder="One line: what will you check when you're back?">
 </main>
-<div id="toast"></div>
+
+<div class="bar"><div class="in">
+  <input id="box" placeholder="Talk or type to Myelin…  e.g. “I'm taking a 2-hour break”" autocomplete="off">
+  <button id="mic" title="Click to talk, click again to send">🎙</button>
+  <div class="hint">Click 🎙 to talk, click again to send · or type and press Enter</div>
+</div></div>
 
 <script>
 const $ = id => document.getElementById(id);
-const esc = s => String(s ?? "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
-const SHOW = 3;
-let showAllNeeds = false, lastHome = null;
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let lastNext = null, lastHome = null, job = null, liveText = "", recording = false;
+let lastAside = [], muted = localStorage.getItem("myelinMuted") === "1";
 
-function render(h) {
-  lastHome = h;
-  $("today").textContent = h.today;
-  const handled = h.handled || [];
-  $("handled").innerHTML = handled.length ? handled.map(x =>
-    `<div class="row"><span class="done-mark">✓</span><div class="text">${esc(x.text)}${x.detail ? `<div class="why">${esc(x.detail)}</div>` : ""}</div></div>`).join("")
-    : `<div class="empty">Nothing yet.</div>`;
-
-  const waiting = h.waiting || [];
-  $("waitHead").textContent = `Waiting on others (${waiting.length})`;
-  $("waiting").innerHTML = waiting.map(t => `<div class="row"><span class="done-mark">·</span><div class="text">${esc(t.text)}</div></div>`).join("") || `<div class="empty">Nothing.</div>`;
-
-  if ($("inboxSec")) renderInbox(h.inbox || {});
-  const p = h.privacy || {sent:0, kept:0};
-  $("privacy").textContent = `🔒 Today: ${p.sent} cleaned summaries sent to Sarvam · ${p.kept} private items kept on this Mac`;
-
-  if (h.parked) {
-    $("prompt").textContent = "Welcome back.";
-    $("parked").style.display = "block";
-    $("parked").innerHTML = `You parked: “${esc(h.parked)}” <button class="link" onclick="whereWasI()">Where was I? ▸</button>`;
-  } else {
-    $("prompt").textContent = "What's on your mind?";
-    $("parked").style.display = "none";
-  }
-}
-
-let lastNext = null, lastAsideTitles = [], muted = localStorage.getItem("myelinMuted") === "1";
-function renderNext(n) {
+// ---------- Needs you ----------
+function renderCard(n) {
   lastNext = n;
+  const t = n.task;
   if (n.away) {
-    const a = n.away;
-    $("nextCard").innerHTML = `
-      <div class="label"><span>🌙 On a break</span><span class="due" style="color:var(--accent)">back around ${esc(a.until_label)}</span></div>
-      <h2>Enjoy your break. Myelin is working.</h2>
-      <ul class="steps">
-        <li class="${a.status === "finished" ? "done" : ""}"><span class="ic">${a.status === "finished" ? "✓" : "⏳"}</span><span>Checking your inbox every 15 minutes, privately</span></li>
-        ${a.plan_titles.map(p => { const d = a.done_titles.includes(p); return `<li class="${d ? "done" : ""}"><span class="ic">${d ? "✓" : "⏳"}</span><span>Preparing: ${esc(p)}</span></li>`; }).join("")}
-      </ul>
-      <div class="why">Nothing will be submitted or sent without you.</div>
-      <div class="actions"><button class="btn primary" onclick="post('/api/type',{text:'I am back'})">I'm back</button></div>`;
-    $("after").innerHTML = "";
+    $("needsLabel").textContent = "🌙 On a break";
+    $("dueLabel").innerHTML = `<span class="due" style="color:var(--accent)">back around ${esc(n.away.until_label)}</span>`;
+    $("card").innerHTML = `<h2>Enjoy your break.</h2><div class="why">Myelin is working below. Nothing will be submitted or sent without you.</div>
+      <div class="actions"><button class="btn primary" onclick="send('I am back')">I'm back</button></div>`;
+    $("then").textContent = "";
     return;
   }
-  const t = n.task;
-  if (!t) { $("nextCard").innerHTML = `<div class="label">Next up</div><h2>Nothing needs you right now.</h2><div class="why">Go read, run, or play music.</div>`; $("after").textContent = ""; return; }
+  $("needsLabel").textContent = "Needs you";
+  $("dueLabel").innerHTML = n.due_label ? `<span class="due">due ${esc(n.due_label)}</span>` : "";
+  if (!t) { $("card").innerHTML = `<h2>Nothing needs you right now.</h2><div class="why">Go read, run, or play music.</div>`; $("then").textContent = ""; return; }
   const steps = t.steps || [];
-  const firstOpen = steps.findIndex(x => !x.done);
-  const stepHtml = steps.length ? `<ul class="steps">${steps.map((x, i) => {
-      const cls = x.done ? "done" : (i === firstOpen ? "now" : "");
-      const ic = x.done ? "✓" : (i === firstOpen ? "▸" : "○");
-      const out = x.output ? ` · <a href="/api/work/${esc(x.output)}" target="_blank">view draft ↗</a>` : "";
+  const first = steps.findIndex(x => !x.done);
+  const list = steps.length ? `<ul class="steps">${steps.map((x, i) => {
+      const cls = x.done ? "done" : (i === first ? "now" : "");
+      const ic = x.done ? "✓" : (i === first ? "▸" : "○");
+      const out = x.output ? ` · <a href="/api/work/${esc(x.output)}" target="_blank">view ↗</a>` : "";
       return `<li class="${cls}"><span class="ic">${ic}</span><span>${esc(x.text)}<span class="who">${x.who === "myelin" ? "Myelin" : "you"}</span>${out}</span></li>`;
     }).join("")}</ul>` : "";
   const actions = steps.length
-    ? `<button class="btn primary" onclick="taskAction('done')">✓ Done with this step</button><button class="btn ghost" onclick="taskAction('later_today')">Later today</button>`
+    ? `<button class="btn primary" onclick="taskAction('done')">✓ Done with this step</button><button class="btn ghost" onclick="taskAction('later_today')">Not now</button>`
     : `<button class="btn primary" onclick="taskAction('accept')">Let's do it</button><button class="btn ghost" onclick="taskAction('later_today')">Not now</button>`;
-  $("nextCard").innerHTML = `
-    <div class="label"><span>Next up</span>${n.due_label ? `<span class="due">due ${esc(n.due_label)}</span>` : ""}</div>
-    <h2>${esc(t.title)}</h2>
+  $("card").innerHTML = `<h2>${esc(t.title)}</h2>
     ${t.why ? `<div class="why">${esc(t.why)}</div>` : ""}
-    <div class="src">From ${esc(t.source)}${t.link ? ` · <a href="${esc(t.link)}" target="_blank">open ↗</a>` : ""}${t.private ? " · 🔒 private, planned on this Mac" : ""}</div>
-    ${stepHtml}
-    <div class="actions">${actions}</div>
-    <div class="saywrap">
-      <input class="say" id="sayBox" placeholder="Talk or type anything: “I'm taking a 2-hour break”, “let's first fix the UI”…"
-        onkeydown="if(event.key==='Enter'&&this.value.trim()){post('/api/type',{text:this.value.trim()});this.value='';}">
-      <button class="inmic" id="inMic" title="Click to talk, click again to send" onclick="toggle()">🎙</button>
-    </div>`;
-  const back = (n.coming_back || []).map(c => `⏰ ${esc(c.title)} comes back at ${esc(c.at)}`).join("<br>");
-  $("after").innerHTML = (back ? back + "<br>" : "") + (n.after.length ? "After that: " + n.after.map(a => esc(a.title) + (a.due ? ` (${esc(a.due)})` : "")).join(" · ") : "");
-  $("allHead").textContent = `Full list (${n.open_count})`;
-  $("all").innerHTML = (n.all || []).map((a, i) => `<div class="fyi">${i + 1}. ${esc(a.title)} <span class="why">${a.due ? esc(a.due) + " · " : ""}${esc(a.source)}</span></div>`).join("");
+    <div class="src">From ${esc(t.source)}${t.link ? ` · <a href="${esc(t.link)}" target="_blank">open ↗</a>` : ""}${t.private ? " · 🔒 private, stays on this Mac" : ""}</div>
+    ${list}<div class="actions">${actions}</div>`;
+  const back = (n.coming_back || []).map(c => `⏰ ${esc(c.title)} comes back at ${esc(c.at)}`);
+  const then = n.after.length ? ["then: " + n.after.map(a => esc(a.title) + (a.due ? ` (${esc(a.due)})` : "")).join(" · ")] : [];
+  $("then").innerHTML = back.concat(then).join("<br>");
+  $("all").innerHTML = (n.all || []).map((a, i) => `<div>${i + 1}. ${esc(a.title)} <span class="d">${a.due ? esc(a.due) + " · " : ""}${esc(a.source)}</span></div>`).join("");
+  $("allToggle").textContent = `See everything on your list (${n.open_count}) ${$("all").classList.contains("folded") ? "▸" : "▾"}`;
 }
-async function loadNext(announce) {
-  const prev = lastNext && lastNext.task ? lastNext.task.id : null;
-  const n = await (await fetch("/api/next")).json();
-  renderNext(n);
-  // Speak ONLY when a task you set aside ("park it for a bit") comes back. Never for re-sorting.
-  const wasAside = lastAsideTitles.includes(n.task ? n.task.title : "");
-  lastAsideTitles = (n.coming_back || []).map(c => c.title);
-  if (announce && n.task && prev && n.task.id !== prev && wasAside && !muted) {
-    $("reply").textContent = n.line;
-    try { const r = await fetch("/api/say", { method:"POST", body:JSON.stringify({ text:n.line }) }); const d = await r.json();
-          if (d.audio) new Audio("data:audio/mp3;base64," + d.audio).play(); } catch (e) {}
+
+// ---------- Myelin is handling ----------
+function renderActivity() {
+  const rows = [];
+  if (job && job.state === "running") rows.push(`<div class="act"><span class="ic spin">⏳</span><span>${esc(job.progress || "Working…")}</span></div>`);
+  const a = lastNext && lastNext.away;
+  if (a) for (const p of a.plan_titles) {
+    const done = a.done_titles.includes(p);
+    rows.push(`<div class="act"><span class="ic ${done ? "" : "spin"}">${done ? "✓" : "⏳"}</span><span>${done ? "Prepared" : "Preparing"}: ${esc(p)}</span></div>`);
   }
-}
-setInterval(() => { if (lastNext && lastNext.away && !recording) loadNext(false); }, 20000);
-setInterval(() => { const b = $("sayBox"); if (!recording && !(b && b.value)) loadNext(true); }, 60000);
-window.taskAction = action => post("/api/task", { action });
-
-function renderInbox(ib) {
-  if (!ib.checked_label) { $("inboxSec").style.display = "none"; return; }
-  $("inboxSec").style.display = "block";
-  const needs = ib.needs_you || [], fyi = ib.fyi || [], priv = ib.private || [];
-  $("inboxHead").textContent = `From your inbox · ${needs.length} need you`;
-  $("inboxTime").textContent = `checked ${ib.checked_label}`;
-  const open = l => l ? ` · <a href="${esc(l)}" target="_blank">open in Gmail ↗</a>` : "";
-  $("inboxNeeds").innerHTML = needs.length ? needs.map(n => `
-    <div class="mail">
-      <div class="t">${esc(n.title)}</div>
-      <div class="do">→ ${esc(n.what_to_do)}${n.by_when ? ` <span class="due">by ${esc(n.by_when)}</span>` : ""}</div>
-      <div class="meta">${esc(n.why)}</div>
-      <div class="meta">From ${esc(n.from)}: “${esc(n.subject)}”${open(n.link)}</div>
-    </div>`).join("") : `<div class="empty">Nothing in your inbox needs you.</div>`;
-  $("fyiToggle").textContent = fyi.length ? `${fyi.length} can wait ▸` : "";
-  $("fyi").innerHTML = fyi.map(f => `<div class="fyi">· ${esc(f.line)} <span class="why">(${esc(f.from)})</span>${open(f.link)}</div>`).join("");
-  $("privToggle").textContent = priv.length ? `🔒 ${priv.length} private, kept on this Mac ▸` : "";
-  $("priv").innerHTML = priv.map(f => `<div class="fyi">· ${esc(f.subject)} <span class="why">(${esc(f.from)}: ${esc(f.reason)})</span>${open(f.link)}</div>`).join("");
+  const h = lastHome || {};
+  const ib = h.inbox || {};
+  if (ib.checked_label) {
+    const need = (ib.needs_you || []).length;
+    rows.push(`<div class="act"><span class="ic">✓</span><span>Checked your inbox <span class="d">(${esc(ib.checked_label)})</span>: ${need} need you · ${ib.kept || 0} private kept on this Mac
+      <br><span class="d">${(ib.needs_you || []).slice(0, 3).map(x => esc(x.title)).join(" · ")}</span></span></div>`);
+  }
+  for (const x of (h.handled || [])) {
+    if (x.text.startsWith("Checked your inbox")) continue;
+    rows.push(`<div class="act"><span class="ic">✓</span><span>${esc(x.text)} ${x.detail ? `<span class="d">· ${esc(x.detail)}</span>` : ""}${x.link ? ` · <a href="${esc(x.link)}" target="_blank">view ↗</a>` : ""}${x.at ? ` <span class="d">(${esc(x.at)})</span>` : ""}</span></div>`);
+  }
+  $("activity").innerHTML = rows.join("") || `<div class="empty">Nothing yet today. Say “I'm taking a break” and Myelin will get to work.</div>`;
+  const p = h.privacy || { sent:0, kept:0 };
+  $("privacy").textContent = `🔒 Today: ${p.sent} cleaned summaries sent to Sarvam · ${p.kept} private items never left this Mac`;
+  $("today").textContent = h.today || "";
 }
 
+// ---------- Conversation ----------
+async function renderChat() {
+  const items = await (await fetch("/api/chat")).json();
+  const html = items.slice(-12).map(m => `<div class="msg ${m.who}"><div class="b">${esc(m.text)}</div></div>`).join("");
+  const live = liveText ? `<div class="msg you live"><div class="b">${esc(liveText)}</div></div>` : "";
+  $("chat").innerHTML = (html + live) || `<div class="empty">Say anything: what's next, I'm taking a break, check my email, I already did that…</div>`;
+}
+
+// ---------- refresh ----------
+async function refresh(announce) {
+  const prev = lastNext && lastNext.task ? lastNext.task.id : null;
+  const [n, h] = await Promise.all([fetch("/api/next").then(r => r.json()), fetch("/api/home").then(r => r.json())]);
+  lastHome = h;
+  const wasAside = n.task && lastAside.includes(n.task.title);  // speak only when a task YOU set aside comes back
+  lastAside = (n.coming_back || []).map(c => c.title);
+  renderCard(n); renderActivity();
+  if (announce && wasAside && prev && n.task.id !== prev && !muted) speak(n.line);
+}
+async function speak(text) {
+  try { const d = await (await fetch("/api/say", { method:"POST", body:JSON.stringify({ text }) })).json();
+        if (d.audio) new Audio("data:audio/mp3;base64," + d.audio).play(); } catch (e) {}
+}
+
+// ---------- talking to Myelin ----------
 async function post(path, body, isAudio) {
   $("mic").classList.add("busy");
-  $("reply").textContent = "…";
   try {
     const res = await fetch(path, { method:"POST", body: isAudio ? body : JSON.stringify(body || {}) });
     const data = await res.json();
-    if (data.error) { $("reply").textContent = data.error; return; }
-    if (data.said) $("heard").textContent = `“${data.said}”`;
-    if (data.reply) $("reply").textContent = data.reply;
-    if (data.home) render(data.home); else if (data.needs_you) render(data);
-    loadNext();
+    liveText = "";
+    if (data.error) { await renderChat(); $("chat").insertAdjacentHTML("beforeend", `<div class="msg myelin"><div class="b">${esc(data.error)}</div></div>`); return; }
     if (data.audio) new Audio("data:audio/mp3;base64," + data.audio).play();
+    await Promise.all([renderChat(), refresh(false)]);
     pollJob();
   } finally { $("mic").classList.remove("busy"); }
 }
+function send(text) { liveText = text; renderChat(); return post("/api/type", { text }); }
+window.send = send;
+window.taskAction = action => post("/api/task", { action });
 
-// Background work: show progress, then speak the result when it's ready
 let polling = false;
 async function pollJob() {
   if (polling) return; polling = true;
   try {
     while (true) {
-      const j = await (await fetch("/api/job")).json();
-      if (j.state === "running") { $("heard").textContent = "⏳ " + j.progress; loadNext(); }
-      else if (j.state === "done") {
-        $("heard").textContent = "✓ Done";
-        $("reply").textContent = j.reply;
-        if (j.home) render(j.home);
-        loadNext();
-        if (j.audio) new Audio("data:audio/mp3;base64," + j.audio).play();
-        break;
-      } else break;
+      job = await (await fetch("/api/job")).json();
+      renderActivity();
+      if (job.state === "done") {
+        if (job.audio) new Audio("data:audio/mp3;base64," + job.audio).play();
+        job = null; await Promise.all([renderChat(), refresh(false)]); break;
+      }
+      if (job.state !== "running") { job = null; break; }
       await new Promise(r => setTimeout(r, 1500));
     }
   } finally { polling = false; }
 }
 
-window.done = async n => {
-  const res = await fetch("/api/done", { method:"POST", body:JSON.stringify({ n }) });
-  render(await res.json());
-  const t = $("toast"); t.style.display = "block";
-  t.innerHTML = `Marked done. <button class="link" onclick="undo(${n})">Undo</button>`;
-  clearTimeout(window._tt); window._tt = setTimeout(() => t.style.display = "none", 6000);
-};
-window.undo = async n => {
-  const res = await fetch("/api/undone", { method:"POST", body:JSON.stringify({ n }) });
-  render(await res.json()); $("toast").style.display = "none";
-};
-window.whereWasI = () => post("/api/where");
+$("box").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.value.trim()) { send(e.target.value.trim()); e.target.value = ""; } });
 
-// Hold to talk (mouse, touch, or space bar), with a live caption from Sarvam every ~1.5 s
-let rec, chunks = [], recording = false, previewTimer = null, previewBusy = false;
+// mic: click to start, click to send; your words appear live in the conversation
+let rec, chunks = [], previewTimer = null, previewBusy = false;
 async function preview() {
   if (!recording || previewBusy || !chunks.length) return;
   previewBusy = true;
   try {
-    const res = await fetch("/api/preview", { method:"POST", body:new Blob(chunks, { type:"audio/webm" }) });
-    const data = await res.json();
-    if (recording && data.text) { $("heard").textContent = `“${data.text}…”`; if ($("sayBox")) $("sayBox").value = data.text + "…"; }
+    const d = await (await fetch("/api/preview", { method:"POST", body:new Blob(chunks, { type:"audio/webm" }) })).json();
+    if (recording && d.text) { liveText = d.text + " …"; renderChat(); }
   } catch (e) {} finally { previewBusy = false; }
 }
 async function start() {
@@ -304,35 +247,25 @@ async function start() {
   rec = new MediaRecorder(stream, { mimeType:"audio/webm" }); chunks = [];
   rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
   rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); post("/api/talk", new Blob(chunks, { type:"audio/webm" }), true); };
-  rec.start(500);
-  previewTimer = setInterval(preview, 1500);
-  if ($("inMic")) { $("inMic").classList.add("rec"); $("inMic").textContent = "■"; }
-  if ($("sayBox")) { $("sayBox").value = ""; $("sayBox").placeholder = "Listening… click ■ to send"; }
-  $("mic").classList.add("rec"); $("mic").textContent = "■"; $("hint").textContent = "Listening… click to stop";
-  $("heard").textContent = "Listening…"; $("reply").textContent = "";
+  rec.start(500); previewTimer = setInterval(preview, 1500);
+  $("mic").classList.add("rec"); $("mic").textContent = "■";
+  $("box").placeholder = "Listening… click ■ to send"; liveText = "Listening…"; renderChat();
 }
 function stop() {
   if (!recording) return; recording = false; clearInterval(previewTimer);
   if (rec && rec.state === "recording") rec.stop();
-  if ($("inMic")) { $("inMic").classList.remove("rec"); $("inMic").textContent = "🎙"; }
-  if ($("sayBox")) { $("sayBox").value = ""; $("sayBox").placeholder = "Sending…"; }
-  $("mic").classList.remove("rec"); $("mic").textContent = "🎙"; $("hint").textContent = "Click to talk · click again to stop (or press space)";
+  $("mic").classList.remove("rec"); $("mic").textContent = "🎙";
+  $("box").placeholder = "Talk or type to Myelin…  e.g. “I'm taking a 2-hour break”";
 }
-// One click to start, one click to stop (space bar works the same way)
-function toggle() { return recording ? stop() : start(); }
-$("mic").addEventListener("click", toggle);
-document.addEventListener("keydown", e => { if (e.code === "Space" && !e.repeat && !["INPUT","TEXTAREA"].includes(document.activeElement.tagName)) { e.preventDefault(); toggle(); } });
+$("mic").onclick = () => recording ? stop() : start();
 
-$("allToggle").onclick = () => { const open = $("all").classList.toggle("folded"); $("allToggle").textContent = open ? "show ▸" : "hide ▾"; };
-$("waitToggle").onclick = () => { const w = $("waiting"); const open = w.classList.toggle("folded"); $("waitToggle").textContent = open ? "show ▸" : "hide ▾"; };
-$("stepAway").onclick = () => { const i = $("parkText"); i.style.display = "block"; i.focus(); };
-$("parkText").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.value.trim()) { post("/api/park", { text:e.target.value.trim() }); e.target.value = ""; e.target.style.display = "none"; } });
-
+$("allToggle").onclick = () => { $("all").classList.toggle("folded"); renderCard(lastNext); };
 const paintMute = () => $("muteBtn").textContent = muted ? "🔕 reminders off" : "🔔 reminders on";
 $("muteBtn").onclick = () => { muted = !muted; localStorage.setItem("myelinMuted", muted ? "1" : "0"); paintMute(); };
 paintMute();
-fetch("/api/home").then(r => r.json()).then(render); pollJob();
-fetch("/api/next").then(r => r.json()).then(n => { renderNext(n); $("reply").textContent = n.line; });
+
+refresh(false); renderChat(); pollJob();
+setInterval(() => { if (!recording) refresh(true); }, 30000);
 </script>
 </body>
 </html>
