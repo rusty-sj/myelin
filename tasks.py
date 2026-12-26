@@ -274,9 +274,10 @@ def _do_myelin_steps(sarvam, t: dict, progress=lambda m: None) -> None:
             try:
                 query = core._chat(sarvam, "Write one short web search query (under 12 words) for this step. Return only the query.",
                                    _clean(f"Task: {t['title']}. Step: {s['text']}"), 60).strip().strip('"')
-                hits = research.search(query)
-                sources = "\n".join(f"- {h['title']} ({h['url']}): {h['content']}" for h in hits)
-                system += " Use the web results given, cite the link for every fact, and say what could not be confirmed."
+                sources = research.gather(query)
+                system += (" Use ONLY the numbered web sources given. After every fact put its source link. "
+                           "Mark a fact (confirmed) if two different sites agree, otherwise (one source). "
+                           "End with 'Not confirmed:' listing what you could not verify. Prefer official sites and the newest dates.")
             except Exception as e:
                 sources = f"(web search failed: {e})"
         notes = "; ".join(t.get("notes", []))
@@ -284,7 +285,7 @@ def _do_myelin_steps(sarvam, t: dict, progress=lambda m: None) -> None:
             + (f"\n\nWeb results:\n{sources}" if sources else "")
         try:
             text = guard.local_model("Return JSON {\"text\": \"...\"}. " + system, user) if t["private"] \
-                else core._chat(sarvam, system, _clean(user), 1200)
+                else core._chat(sarvam, system, _clean(user), 1800)
             if t["private"]:
                 text = json.loads(text).get("text", "")
         except Exception as e:
