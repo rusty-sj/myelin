@@ -79,8 +79,10 @@ def home() -> dict:
 
 
 def check_inbox(sarvam, path: str = DEMO_INBOX) -> dict:
-    """Privacy-guarded inbox check (demo inbox until real email hands exist)."""
-    emails = json.load(open(path))
+    """Privacy-guarded inbox check. Uses your real Gmail once connected, else the demo inbox."""
+    import gmail_hands
+    real = gmail_hands.connected()
+    emails = gmail_hands.recent_emails() if real else json.load(open(path))
     vault = guard.Vault()
     guarded = [guard.guard_email(e, vault) for e in emails]
     to_send = [{k: g[k] for k in ("id", "category", "subject", "summary")} for g in guarded if not g["kept_on_device"]]
@@ -95,5 +97,5 @@ def check_inbox(sarvam, path: str = DEMO_INBOX) -> dict:
     log_privacy(len(to_send), kept)
     reply = (" ".join(urgent) if urgent else "Nothing urgent in your inbox.") + \
         f" {len(out.get('can_wait', []))} can wait. {kept} private emails stayed on your Mac."
-    log_handled("Checked your inbox (demo)", f"{len(urgent)} urgent")
+    log_handled("Checked your inbox" + ("" if real else " (demo)"), f"{len(urgent)} urgent, {kept} kept private")
     return {"reply": reply, "sent": len(to_send), "kept": kept}
