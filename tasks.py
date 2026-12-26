@@ -230,9 +230,13 @@ def ranked(state: dict) -> list:
 # ---------- the guided loop ----------
 
 def _steps(sarvam, t: dict) -> list:
+    import research
+    can_search = research.available() and not t["private"]
     system = ("Split this task into 2-5 concrete steps to finish it. For each step say who does it: "
-              "'myelin' ONLY for writing text (a draft answer, a message, notes or a checklist) from what is already known. "
-              "Myelin cannot record audio or video, take screenshots, log in, open websites, upload or submit. "
+              "'myelin' ONLY for writing text (a draft answer, a message, notes or a checklist) from what is already known"
+              + (", or for web research (looking up public facts, deadlines, requirements, people, companies); "
+                 "start research steps with the word 'Research'. " if can_search else ". ") +
+              "Myelin cannot record audio or video, take screenshots, log in, fill forms, upload or submit. "
               "'you' for anything needing a login, a website, a submit, a call, a payment, a decision or "
               "personal facts. Never invent facts. Return ONLY JSON: {\"steps\": [{\"text\": \"...\", \"who\": \"you|myelin\"}]}.")
     user = f"About the person:\n{_profile()}\n\nTask: {t['detail']}\nDue: {t['due'] or 'none'}"
@@ -263,8 +267,21 @@ def _do_myelin_steps(sarvam, t: dict, progress=lambda m: None) -> None:
         progress(f"Myelin is working on: {s['text']}")
         system = ("Do this step for the person. Use only the facts given; where a fact is missing, leave a clear "
                   "[fill in: ...] gap. Be concise and practical. Plain text or simple markdown.")
+        import research
+        sources = ""
+        if not t["private"] and research.available() and re.match(r"\s*(research|look up|find|check|search)", s["text"], re.I):
+            progress(f"Searching the web: {s['text'][:60]}…")
+            try:
+                query = core._chat(sarvam, "Write one short web search query (under 12 words) for this step. Return only the query.",
+                                   _clean(f"Task: {t['title']}. Step: {s['text']}"), 60).strip().strip('"')
+                hits = research.search(query)
+                sources = "\n".join(f"- {h['title']} ({h['url']}): {h['content']}" for h in hits)
+                system += " Use the web results given, cite the link for every fact, and say what could not be confirmed."
+            except Exception as e:
+                sources = f"(web search failed: {e})"
         notes = "; ".join(t.get("notes", []))
-        user = f"About the person:\n{_profile()}\n\nTask: {t['detail']}\nTheir notes: {notes or 'none'}\nStep: {s['text']}"
+        user = f"About the person:\n{_profile()}\n\nTask: {t['detail']}\nTheir notes: {notes or 'none'}\nStep: {s['text']}" \
+            + (f"\n\nWeb results:\n{sources}" if sources else "")
         try:
             text = guard.local_model("Return JSON {\"text\": \"...\"}. " + system, user) if t["private"] \
                 else core._chat(sarvam, system, _clean(user), 1200)
@@ -444,7 +461,10 @@ def plan_break(minutes: int) -> dict:
     """Decide what Myelin will do while you're away (only things it can really do)."""
     state = load()
     order = ranked(state)
-    work = [t for t in order if not t["private"]][:3]
+    shareable = [t for t in order if not t["private"]]
+    work = [t for t in shareable if t["due"] == date.today().isoformat()][:1]
+    work += [t for t in shareable if t.get("myelin_can_help") and t not in work][:2]
+    work += [t for t in shareable if t not in work][:max(0, 3 - len(work))]
     until = datetime.now() + timedelta(minutes=minutes)
     for t in order:  # tasks due today come back the moment you're back
         if t["due"] == date.today().isoformat():
