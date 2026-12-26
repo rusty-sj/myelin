@@ -85,10 +85,13 @@ def check_inbox(sarvam, path: str = DEMO_INBOX) -> dict:
     emails = gmail_hands.recent_emails() if real else json.load(open(path))
     vault = guard.Vault()
     guarded = [guard.guard_email(e, vault) for e in emails]
-    to_send = [{k: g[k] for k in ("id", "category", "subject", "summary")} for g in guarded if not g["kept_on_device"]]
+    to_send = [{k: g.get(k, "") for k in ("id", "category", "organization", "received", "subject", "summary")} for g in guarded if not g["kept_on_device"]]
+    from datetime import datetime
     decide = (
-        "You are Myelin. Given short, anonymised email summaries, decide which need the human today. "
-        "Return ONLY JSON: {\"urgent\": [{\"id\": n, \"say\": one short spoken sentence}], \"can_wait\": [ids]}. "
+        f"Now is {datetime.now().strftime('%a %d %b %Y, %H:%M')}. "
+        "You are Myelin. Given short, anonymised email summaries with when each was received, decide which need the human today. "
+        "Events or deadlines that have already passed are NOT urgent. Reminders to finish something still open can be. "
+        "Return ONLY JSON: {\"urgent\": [{\"id\": n, \"say\": one short spoken sentence that names the organization}], \"can_wait\": [ids]}. "
         "Keep placeholders like [PERSON_1] exactly as written."
     )
     out = core._extract_json(core._chat(sarvam, decide, json.dumps(to_send), 500))

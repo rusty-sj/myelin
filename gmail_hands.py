@@ -61,7 +61,7 @@ def recent_emails(query: str = "in:inbox newer_than:2d", limit: int = 15) -> lis
         headers = {h["name"].lower(): h["value"] for h in msg["payload"].get("headers", [])}
         body = _plain_body(msg["payload"]) or msg.get("snippet", "")
         out.append({"id": i, "from": headers.get("from", ""), "subject": headers.get("subject", ""),
-                    "body": body[:1500]})
+                    "date": headers.get("date", ""), "body": body[:1500]})
     return out
 
 

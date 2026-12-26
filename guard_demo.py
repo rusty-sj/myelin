@@ -31,12 +31,12 @@ def main() -> None:
     to_send = [g for g in guarded if not g["kept_on_device"]]
     for g in guarded:
         if g["kept_on_device"]:
-            print(f"  #{g['id']}  [{g['category']}]  kept on this Mac, never sent")
+            print(f"  #{g['id']}  [{g['category']}]  kept on this Mac, never sent ({g.get('reason', '')})")
         else:
             print(f"  #{g['id']}  [{g['category']}]  will send: {g['summary']}")
 
     print("\nSTEP 4  Exactly what goes to Sarvam:\n")
-    payload = [{k: g[k] for k in ("id", "category", "subject", "summary")} for g in to_send]
+    payload = [{k: g.get(k, "") for k in ("id", "category", "organization", "subject", "summary")} for g in to_send]
     print(json.dumps(payload, indent=2))
 
     sarvam = core.client()

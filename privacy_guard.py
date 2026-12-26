@@ -17,7 +17,7 @@ OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434/api/chat")
 LOCAL_MODEL = os.environ.get("MYELIN_LOCAL_MODEL", "qwen2.5:7b")
 
 # Categories that never leave the device, not even as a summary.
-PRIVATE_CATEGORIES = {"bank", "health", "insurance", "personal"}
+PRIVATE_CATEGORIES = {"bank", "finance", "health", "insurance", "government", "personal"}
 
 RULES = [
     ("EMAIL", re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")),
@@ -69,11 +69,34 @@ def local_model(system: str, user: str) -> str:
 
 
 LOCAL_SYSTEM = (
-    "You protect a person's privacy. Given one email, return JSON with keys: "
-    "category (one of: job, recruiter, travel, shopping, newsletter, bank, health, insurance, personal, other), "
-    "names (list of every person's name in the email, exactly as written, excluding company names), "
-    "summary (one short sentence saying what the email wants, with NO names, numbers, amounts or addresses)."
+    "You protect a person's privacy. Read one email and return JSON with keys: "
+    "category, sensitive (true/false), reason (under 10 words), organization, names, summary.\n"
+    "category: one of job, recruiter, application, travel, shopping, delivery, newsletter, promotion, "
+    "event, social_notification, account_notice, bank, finance, health, insurance, government, personal, other.\n"
+    "sensitive is about the CONTENT, not the sender. sensitive = true ONLY if the email contains or is about: "
+    "money in an account (statements, balances, transactions, card or loan details), one-time codes or passwords, "
+    "medical or health information, insurance policies or claims, government IDs or tax filings, legal matters, "
+    "or a private personal conversation (friends, family, dating, matrimony). "
+    "sensitive = false for: job applications, recruiters, interview scheduling, newsletters, promotions and ads, "
+    "order and delivery updates, travel bookings and refunds notices without account details, event invites, "
+    "app or social notifications, product updates.\n"
+    "Examples: 'Your card statement is ready, total due' -> bank, sensitive true. "
+    "'Complete your application at Microsoft' -> application, sensitive false, organization Microsoft. "
+    "'Your lab results are available' -> health, sensitive true. "
+    "'New message from a match on a matrimony site' -> personal, sensitive true. "
+    "'Your order has shipped' -> delivery, sensitive false. "
+    "'50% off this weekend' -> promotion, sensitive false.\n"
+    "organization: the company or institution the email is from or about (keep it; it is not private).\n"
+    "names: every individual PERSON's name in the email, exactly as written (not companies).\n"
+    "summary: one short sentence saying what the email wants, naming the organization, "
+    "with NO personal names, numbers, amounts, links or addresses."
 )
+
+# Plain-rule safety net: if these appear, keep the email on the device regardless of the model.
+SENSITIVE_RULE = re.compile(
+    r"\b(otp|one[- ]time (pass)?code|verification code|password|statement|account (no|number)|"
+    r"balance|transaction|debited|credited|emi|loan|policy (no|number)|claim|diagnos|lab (report|result)|"
+    r"prescription|aadhaar|pan card|passport|itr|tax return)\b", re.I)
 
 
 def guard_email(email: dict, vault: Vault) -> dict:
@@ -81,22 +104,45 @@ def guard_email(email: dict, vault: Vault) -> dict:
     raw = f"From: {email['from']}\nSubject: {email['subject']}\n\n{email['body']}"
     info = json.loads(local_model(LOCAL_SYSTEM, raw))
     category = str(info.get("category", "other")).lower()
-    if category in PRIVATE_CATEGORIES:
-        return {"id": email["id"], "kept_on_device": True, "category": category}
+    sensitive = bool(info.get("sensitive")) or category in PRIVATE_CATEGORIES \
+        or bool(SENSITIVE_RULE.search(f"{email['subject']} {email['body'][:600]}"))
+    if sensitive:
+        return {"id": email["id"], "kept_on_device": True, "category": category,
+                "reason": info.get("reason", "sensitive content")}
+    org = str(info.get("organization") or "").strip()
     summary = info.get("summary", "")
     subject = email["subject"]
     for name in info.get("names") or []:
-        if isinstance(name, str) and len(name) > 1:
+        if isinstance(name, str) and len(name) > 1 and name.lower() not in org.lower():
             ph = vault.hide("PERSON", name)
             summary = summary.replace(name, ph)
             subject = subject.replace(name, ph)
+    summary, subject = _scrub_names([summary, subject], org, vault)
     return {
         "id": email["id"],
         "kept_on_device": False,
         "category": category,
+        "organization": org,
+        "received": email.get("date", ""),
         "subject": apply_rules(subject, vault),
         "summary": apply_rules(summary, vault),
     }
+
+
+def _scrub_names(texts: list, org: str, vault: Vault) -> list:
+    """Second check: find any person's name left in the outgoing text and hide it."""
+    joined = "\n".join(texts)
+    try:
+        found = json.loads(local_model(
+            "List every individual person's first or full name that appears in the text. "
+            "Not companies, products or places. Return JSON {\"names\": [...]}; empty list if none.", joined
+        )).get("names", [])
+    except Exception:
+        found = []
+    for name in found:
+        if isinstance(name, str) and len(name) > 1 and name.lower() not in org.lower():
+            texts = [re.sub(rf"\b{re.escape(name)}\b", vault.hide("PERSON", name), t) for t in texts]
+    return texts
 
 
 def receipt(guarded: list) -> str:
