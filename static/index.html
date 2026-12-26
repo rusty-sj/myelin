@@ -48,6 +48,27 @@
   .mail .due { color:#b3412f; font-weight:600; }
   .mail a, .fyi a { color:var(--accent); text-decoration:none; font-size:13px; }
   .fyi { padding:4px 0; font-size:14px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:16px; padding:20px 22px; box-shadow:0 1px 3px rgba(0,0,0,.04); }
+  .card .label { font-size:12px; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); display:flex; justify-content:space-between; }
+  .card .due { color:#b3412f; font-weight:600; letter-spacing:0; text-transform:none; font-size:13px; }
+  .card h2 { font-size:21px; margin:6px 0 4px; font-weight:600; line-height:1.3; }
+  .card .why { color:var(--muted); font-size:14px; }
+  .card .src { color:var(--muted); font-size:13px; margin-top:6px; }
+  .card a { color:var(--accent); text-decoration:none; }
+  .steps { margin:14px 0 4px; padding:0; list-style:none; }
+  .steps li { padding:5px 0; display:flex; gap:10px; }
+  .steps .ic { width:18px; flex:none; text-align:center; color:var(--muted); }
+  .steps li.done { color:var(--muted); }
+  .steps li.done .ic { color:var(--accent); }
+  .steps li.now { font-weight:600; }
+  .steps li.now .ic { color:var(--ink); }
+  .who { font-size:11px; color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:0 6px; margin-left:6px; font-weight:400; }
+  .actions { display:flex; gap:10px; margin-top:16px; }
+  .btn { border:none; border-radius:10px; padding:9px 16px; font:inherit; font-size:15px; cursor:pointer; }
+  .btn.primary { background:var(--ink); color:#fff; }
+  .btn.ghost { background:none; border:1px solid var(--line); color:var(--muted); }
+  .voicehint { color:var(--muted); font-size:12px; margin-top:10px; }
+  .after { color:var(--muted); font-size:14px; margin:12px 4px 0; }
   .privacy { margin-top:30px; padding-top:12px; border-top:1px solid var(--line); color:var(--muted); font-size:13px; }
   .more { margin-top:6px; }
   input.park { width:100%; margin-top:10px; font:inherit; font-size:14px; padding:9px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; display:none; }
@@ -69,19 +90,9 @@
     <div id="reply"></div>
   </div>
 
-  <section id="inboxSec" style="display:none">
-    <div class="head"><span id="inboxHead">From your inbox</span><span id="inboxTime"></span></div>
-    <div id="inboxNeeds"></div>
-    <div class="more"><button class="link" id="fyiToggle"></button></div>
-    <div id="fyi" class="folded"></div>
-    <div class="more"><button class="link" id="privToggle"></button></div>
-    <div id="priv" class="folded"></div>
-  </section>
-
-  <section>
-    <div class="head"><span id="needsHead">Needs you</span><span>from your master list</span></div>
-    <div id="needs"></div>
-    <div class="more"><button class="link" id="needsMore"></button></div>
+  <section id="nextSec">
+    <div class="card" id="nextCard"></div>
+    <div class="after" id="after"></div>
   </section>
 
   <section>
@@ -92,6 +103,11 @@
   <section>
     <div class="head"><span id="waitHead">Waiting on others</span><button class="link" id="waitToggle">show ▸</button></div>
     <div id="waiting" class="folded"></div>
+  </section>
+
+  <section>
+    <div class="head"><span id="allHead">Full list</span><button class="link" id="allToggle">show ▸</button></div>
+    <div id="all" class="folded"></div>
   </section>
 
   <div class="privacy" id="privacy"></div>
@@ -109,15 +125,6 @@ let showAllNeeds = false, lastHome = null;
 function render(h) {
   lastHome = h;
   $("today").textContent = h.today;
-  const needs = h.needs_you || [];
-  $("needsHead").textContent = `Needs you (${needs.length})`;
-  const shown = showAllNeeds ? needs : needs.slice(0, SHOW);
-  $("needs").innerHTML = shown.length ? shown.map(t =>
-    `<div class="row"><button class="tick" title="Mark this as done. It moves off the list; you can undo." onclick="done(${t.n})">✓ Done</button>
-      <div class="text">${esc(t.text)}${t.why ? `<div class="why">${esc(t.why)}</div>` : ""}</div></div>`).join("")
-    : `<div class="empty">${h.has_triage ? "Nothing needs you right now. Go read. 📖" : "Myelin hasn't sorted your list yet."}</div>`;
-  $("needsMore").textContent = needs.length > SHOW ? (showAllNeeds ? "show fewer" : `show ${needs.length - SHOW} more ▸`) : "";
-
   const handled = h.handled || [];
   $("handled").innerHTML = handled.length ? handled.map(x =>
     `<div class="row"><span class="done-mark">✓</span><div class="text">${esc(x.text)}${x.detail ? `<div class="why">${esc(x.detail)}</div>` : ""}</div></div>`).join("")
@@ -127,7 +134,7 @@ function render(h) {
   $("waitHead").textContent = `Waiting on others (${waiting.length})`;
   $("waiting").innerHTML = waiting.map(t => `<div class="row"><span class="done-mark">·</span><div class="text">${esc(t.text)}</div></div>`).join("") || `<div class="empty">Nothing.</div>`;
 
-  renderInbox(h.inbox || {});
+  if ($("inboxSec")) renderInbox(h.inbox || {});
   const p = h.privacy || {sent:0, kept:0};
   $("privacy").textContent = `🔒 Today: ${p.sent} cleaned summaries sent to Sarvam · ${p.kept} private items kept on this Mac`;
 
@@ -140,6 +147,37 @@ function render(h) {
     $("parked").style.display = "none";
   }
 }
+
+let lastNext = null;
+function renderNext(n) {
+  lastNext = n;
+  const t = n.task;
+  if (!t) { $("nextCard").innerHTML = `<div class="label">Next up</div><h2>Nothing needs you right now.</h2><div class="why">Go read, run, or play music.</div>`; $("after").textContent = ""; return; }
+  const steps = t.steps || [];
+  const firstOpen = steps.findIndex(x => !x.done);
+  const stepHtml = steps.length ? `<ul class="steps">${steps.map((x, i) => {
+      const cls = x.done ? "done" : (i === firstOpen ? "now" : "");
+      const ic = x.done ? "✓" : (i === firstOpen ? "▸" : "○");
+      const out = x.output ? ` · <a href="/api/work/${esc(x.output)}" target="_blank">view draft ↗</a>` : "";
+      return `<li class="${cls}"><span class="ic">${ic}</span><span>${esc(x.text)}<span class="who">${x.who === "myelin" ? "Myelin" : "you"}</span>${out}</span></li>`;
+    }).join("")}</ul>` : "";
+  const actions = steps.length
+    ? `<button class="btn primary" onclick="taskAction('done')">✓ Done with this step</button><button class="btn ghost" onclick="taskAction('later')">Not now</button>`
+    : `<button class="btn primary" onclick="taskAction('accept')">Let's do it</button><button class="btn ghost" onclick="taskAction('later')">Not now</button>`;
+  $("nextCard").innerHTML = `
+    <div class="label"><span>Next up</span>${n.due_label ? `<span class="due">due ${esc(n.due_label)}</span>` : ""}</div>
+    <h2>${esc(t.title)}</h2>
+    ${t.why ? `<div class="why">${esc(t.why)}</div>` : ""}
+    <div class="src">From ${esc(t.source)}${t.link ? ` · <a href="${esc(t.link)}" target="_blank">open ↗</a>` : ""}${t.private ? " · 🔒 private, planned on this Mac" : ""}</div>
+    ${stepHtml}
+    <div class="actions">${actions}</div>
+    <div class="voicehint">Or just say: “let's do it” · “not now” · “done” · “what's next?”</div>`;
+  $("after").innerHTML = n.after.length ? "After that: " + n.after.map(a => esc(a.title) + (a.due ? ` (${esc(a.due)})` : "")).join(" · ") : "";
+  $("allHead").textContent = `Full list (${n.open_count})`;
+  $("all").innerHTML = (n.all || []).map((a, i) => `<div class="fyi">${i + 1}. ${esc(a.title)} <span class="why">${a.due ? esc(a.due) + " · " : ""}${esc(a.source)}</span></div>`).join("");
+}
+async function loadNext() { renderNext(await (await fetch("/api/next")).json()); }
+window.taskAction = action => post("/api/task", { action });
 
 function renderInbox(ib) {
   if (!ib.checked_label) { $("inboxSec").style.display = "none"; return; }
@@ -171,6 +209,7 @@ async function post(path, body, isAudio) {
     if (data.said) $("heard").textContent = `“${data.said}”`;
     if (data.reply) $("reply").textContent = data.reply;
     if (data.home) render(data.home); else if (data.needs_you) render(data);
+    loadNext();
     if (data.audio) new Audio("data:audio/mp3;base64," + data.audio).play();
     pollJob();
   } finally { $("mic").classList.remove("busy"); }
@@ -183,11 +222,12 @@ async function pollJob() {
   try {
     while (true) {
       const j = await (await fetch("/api/job")).json();
-      if (j.state === "running") { $("heard").textContent = "⏳ " + j.progress; }
+      if (j.state === "running") { $("heard").textContent = "⏳ " + j.progress; loadNext(); }
       else if (j.state === "done") {
         $("heard").textContent = "✓ Done";
         $("reply").textContent = j.reply;
         if (j.home) render(j.home);
+        loadNext();
         if (j.audio) new Audio("data:audio/mp3;base64," + j.audio).play();
         break;
       } else break;
@@ -241,14 +281,13 @@ const toggle = () => recording ? stop() : start();
 $("mic").addEventListener("click", toggle);
 document.addEventListener("keydown", e => { if (e.code === "Space" && !e.repeat && document.activeElement.tagName !== "INPUT") { e.preventDefault(); toggle(); } });
 
-$("fyiToggle").onclick = () => $("fyi").classList.toggle("folded");
-$("privToggle").onclick = () => $("priv").classList.toggle("folded");
-$("needsMore").onclick = () => { showAllNeeds = !showAllNeeds; render(lastHome); };
+$("allToggle").onclick = () => { const open = $("all").classList.toggle("folded"); $("allToggle").textContent = open ? "show ▸" : "hide ▾"; };
 $("waitToggle").onclick = () => { const w = $("waiting"); const open = w.classList.toggle("folded"); $("waitToggle").textContent = open ? "show ▸" : "hide ▾"; };
 $("stepAway").onclick = () => { const i = $("parkText"); i.style.display = "block"; i.focus(); };
 $("parkText").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.value.trim()) { post("/api/park", { text:e.target.value.trim() }); e.target.value = ""; e.target.style.display = "none"; } });
 
 fetch("/api/home").then(r => r.json()).then(render); pollJob();
+fetch("/api/next").then(r => r.json()).then(n => { renderNext(n); $("reply").textContent = n.line; });
 </script>
 </body>
 </html>

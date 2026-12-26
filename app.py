@@ -14,6 +14,7 @@ import gmail_hands
 import inbox
 
 import home
+import tasks
 import myelin_core as core
 
 PORT = int(os.environ.get("MYELIN_PORT", "8765"))
@@ -34,12 +35,31 @@ def run_inbox_job(quiet: bool = False):
     with LOCK:
         try:
             result = inbox.check(SARVAM, progress=progress)
+            tasks.rebuild(SARVAM)
             if not quiet:
                 JOB.update(state="done", progress="", reply=result["spoken"], audio=core.speak(SARVAM, result["spoken"]))
         except Exception as e:
             print("inbox check failed:", e, flush=True)
             if not quiet:
                 JOB.update(state="done", progress="", reply=f"I couldn't finish the inbox check: {str(e)[:150]}", audio="")
+
+
+def run_job(fn, label="Working…"):
+    """Run slow work in the background; the page polls /api/job for progress and the answer."""
+    if JOB["state"] == "running":
+        return False
+    JOB.update(state="running", progress=label, reply="", audio="")
+
+    def work():
+        with LOCK:
+            try:
+                reply = fn(lambda m: JOB.__setitem__("progress", m))
+            except Exception as e:
+                print("job failed:", e, flush=True)
+                reply = f"Something went wrong: {str(e)[:150]}"
+            JOB.update(state="done", progress="", reply=reply, audio=core.speak(SARVAM, reply))
+    threading.Thread(target=work, daemon=True).start()
+    return True
 
 
 def background_checks():
@@ -72,6 +92,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(core.load_card())
         if self.path == "/api/home":
             return self._json(home.home())
+        if self.path == "/api/next":
+            n = tasks.next_up(tasks.load())
+            return self._json(n | {"line": tasks.propose_line(n)})
+        if self.path.startswith("/api/work/"):
+            name = os.path.basename(self.path[len("/api/work/"):])
+            path = os.path.join(tasks.WORK_DIR, name)
+            if name.endswith(".md") and os.path.exists(path):
+                with open(path, "rb") as f:
+                    return self._send(200, f.read(), "text/plain; charset=utf-8")
+            return self._send(404, b"not found", "text/plain")
         if self.path == "/api/job":
             out = dict(JOB)
             if JOB["state"] == "done":
@@ -92,7 +122,13 @@ class Handler(BaseHTTPRequestHandler):
                     said = json.loads(self._body()).get("text", "").strip()
                 if not said:
                     return self._json({"error": "I didn't catch that. Try again?"}, 400)
-                if core.route(SARVAM, said) == "check_inbox":
+                task_reply = tasks.handle(SARVAM, said)
+                if task_reply == "ACCEPT":
+                    run_job(lambda p: tasks.accept(SARVAM, p), "Starting the task…")
+                    reply = "Let's do it. Give me a moment to set it up."
+                elif task_reply:
+                    reply = task_reply
+                elif core.route(SARVAM, said) == "check_inbox":
                     if inbox.is_fresh():
                         r = inbox.latest()
                         reply = f"As of {r['checked_label']}: " + r["spoken"]
@@ -104,6 +140,17 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     card, reply = core.take_turn(SARVAM, card, said)
                 reply_said = said
+            elif self.path == "/api/task":
+                action = json.loads(self._body()).get("action")
+                if action == "accept":
+                    run_job(lambda p: tasks.accept(SARVAM, p), "Starting the task…")
+                    reply = "Let's do it. Give me a moment to set it up."
+                elif action == "later":
+                    reply = tasks.later()
+                elif action == "done":
+                    reply = tasks.step_done()
+                else:
+                    reply = tasks.propose_line(tasks.next_up(tasks.load()))
             elif self.path == "/api/done":
                 home.mark_done(json.loads(self._body()).get("n"))
                 return self._json(home.home())
@@ -135,5 +182,7 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     print(f"Myelin running at http://localhost:{PORT}")
+    if not os.path.exists(tasks.TASKS_PATH):
+        tasks.rebuild(SARVAM)
     threading.Thread(target=background_checks, daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

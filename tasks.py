@@ -1,0 +1,405 @@
+"""Next up: one merged, ranked task list that Myelin walks you through.
+
+Sources: your sorted master list (data/triage.json) + action items from your inbox.
+Myelin merges duplicates, ranks by deadline then priority, offers one task at a time,
+splits it into steps, does its own steps (drafts), and checks tasks off when it sees
+proof in your email or when you say so.
+
+Privacy: tasks that look private (money, health, tax, dating...) are never sent to
+Sarvam. They are ranked and planned on this Mac only.
+"""
+import difflib
+import hashlib
+import json
+import os
+import re
+from datetime import date, datetime, timedelta
+
+import myelin_core as core
+import privacy_guard as guard
+
+DATA = os.environ.get("MYELIN_DATA", os.path.join(os.path.dirname(__file__), "data"))
+TASKS_PATH = os.path.join(DATA, "tasks.json")
+WORK_DIR = os.path.join(DATA, "work")
+
+GOALS = ("Goals, in order: 1) land a Staff-level job, fellowship or program, ideally abroad with visa "
+         "sponsorship; 2) finish the Sarvam hackathon project (Myelin) by 29 Dec; 3) keep money and admin in order; "
+         "4) make room for learning, reading, music, running and socialising.")
+PRIVATE_RX = re.compile(r"\b(matrimon\w*|dating|match(es)?|therap\w*|doctor|health|insurance|tax|itr|pan|bank|"
+                        r"loan|salary|epf|ppf|fd|demat|roth|401k|refund|chargeback|rent|medical)\b", re.I)
+MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
+DATE_RX = re.compile(r"\b(\d{1,2})\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|"
+                     r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*(\d{1,2})\b", re.I)
+DONE_PROOF = re.compile(r"(thank(s| you) for (applying|your application|submitting)|application (received|submitted)|"
+                        r"we('ve| have) received your|submission (received|confirmed)|successfully submitted|"
+                        r"your registration is confirmed)", re.I)
+
+
+# ---------- storage ----------
+
+def _read(path, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def _write(path, data):
+    os.makedirs(DATA, exist_ok=True)
+    with open(path, "w") as f:
+        json.dump(data, f, indent=1)
+
+
+def load() -> dict:
+    return _read(TASKS_PATH, {"tasks": {}, "current": None, "built_at": ""})
+
+
+def save(state: dict) -> None:
+    _write(TASKS_PATH, state)
+
+
+# ---------- helpers ----------
+
+def _id(source: str, text: str) -> str:
+    return hashlib.sha1(f"{source}:{text[:120]}".encode()).hexdigest()[:10]
+
+
+DEADLINE_WORDS = re.compile(r"\b(by|due|closes?|closing|deadline|before|until|submit|apply|ends?)\b[^.;]{0,25}$", re.I)
+
+
+def due_date(text: str, received: str = "", need_word: bool = False) -> str:
+    """The deadline in the text, as YYYY-MM-DD, or ''. With need_word, a date only counts
+    when a word like 'by', 'closes' or 'deadline' comes just before it (not '(21 Dec)' notes)."""
+    t = (text or "").lower()
+    today = date.today()
+    if re.search(r"\b(today|tonight)\b", t):
+        return received or today.isoformat()
+    m = None
+    for cand in DATE_RX.finditer(t):
+        if not need_word or DEADLINE_WORDS.search(t[:cand.start()]):
+            m = cand
+            break
+    if not m:
+        return ""
+    day, mon = (m.group(1), m.group(2)) if m.group(1) else (m.group(4), m.group(3))
+    try:
+        d = today.replace(month=MONTHS[mon[:3].lower()], day=int(day))
+    except (ValueError, KeyError):
+        return ""
+    if (today - d).days > 180:
+        d = d.replace(year=d.year + 1)
+    elif (d - today).days > 180:
+        d = d.replace(year=d.year - 1)
+    return d.isoformat()
+
+
+def _when(iso: str) -> str:
+    if not iso:
+        return ""
+    d = date.fromisoformat(iso)
+    days = (d - date.today()).days
+    if days < 0:
+        return "overdue"
+    return "today" if days == 0 else "tomorrow" if days == 1 else d.strftime("%a %d %b")
+
+
+def _private(text: str) -> bool:
+    return bool(PRIVATE_RX.search(text) or guard.SENSITIVE_RULE.search(text))
+
+
+def _clean(text: str) -> str:
+    return guard.apply_rules(text, guard.Vault())
+
+
+def _title(text: str) -> str:
+    first = re.split(r"(?<=[.!?])\s|\. Status:|\. Next:", text, maxsplit=1)[0]
+    return first.strip(" .★")[:90]
+
+
+# ---------- build the merged list ----------
+
+STOP = {"sarvam", "application", "applications", "complete", "submit", "about", "their", "there", "which",
+        "email", "tasks", "related", "hackathon", "update", "updates", "staff", "engineer", "fellowship"}
+
+
+def _same_thing(a: dict, b: dict) -> bool:
+    """Local sanity check before merging: the two tasks must share a distinctive word."""
+    wa = set(re.findall(r"[a-z0-9]{4,}", f"{a['title']} {a['detail']}".lower())) - STOP
+    wb = set(re.findall(r"[a-z0-9]{4,}", f"{b['title']} {b['detail']}".lower())) - STOP
+    return len(wa & wb) >= 3
+
+
+def rebuild(sarvam=None) -> dict:
+    """Merge master list + inbox into one ranked list. Keeps your statuses."""
+    import inbox
+    state = load()
+    old = state["tasks"]
+    fresh = {}
+    triage = _read(os.path.join(DATA, "triage.json"), [])
+    old_done = set(_read(os.path.join(DATA, "done.json"), []))
+    for t in triage:
+        if t["pile"] not in ("needs_you", "can_do"):
+            continue
+        tid = _id("list", t["text"])
+        fresh[tid] = {"id": tid, "source": "your list", "title": _title(t["text"]), "detail": t["text"],
+                      "why": t.get("why", ""), "due": due_date(t["text"], need_word=True), "link": "",
+                      "myelin_can_help": t["pile"] == "can_do", "private": _private(t["text"]),
+                      "status": "done" if t["n"] in old_done else "open"}
+    for n in inbox.latest().get("needs_you", []):
+        if n.get("subject", "").startswith("Compass:"):  # your own daily digest repeats the list
+            continue
+        tid = _id("mail", n["title"] + n.get("subject", ""))
+        text = f"{n['title']}. {n['what_to_do']}"
+        fresh[tid] = {"id": tid, "source": f"email from {n.get('from', '')}", "title": n["title"],
+                      "detail": f"{n['what_to_do']} ({n.get('why', '')})", "why": n.get("why", ""),
+                      "due": due_date(n.get("by_when", "")), "link": n.get("link", ""),
+                      "myelin_can_help": False, "private": _private(text), "status": "open"}
+    for tid, t in fresh.items():  # keep what you or Myelin already decided
+        if tid in old:
+            for k in ("status", "snooze_until", "steps", "priority", "merged_into", "done_note", "done_at"):
+                if k in old[tid]:
+                    t[k] = old[tid][k]
+    for tid, t in old.items():  # tasks that left the sources but are finished stay as history
+        if tid not in fresh and t.get("status") == "done":
+            fresh[tid] = t
+
+    # One Sarvam call: merge duplicates and set priority (private tasks never sent).
+    shareable = [t for t in fresh.values() if t["status"] == "open" and not t["private"] and "priority" not in t]
+    if shareable:
+        sarvam = sarvam or core.client()
+        system = (GOALS + " You get the person's open tasks. Find tasks that are the same thing (duplicates), "
+                  "and give each task a priority: 1 = directly moves goal 1 or 2 or has a near deadline, "
+                  "2 = useful, 3 = can wait. Return ONLY JSON: {\"duplicates\": [[id, id, ...]], \"priority\": {id: 1|2|3}}.")
+        items = [{"id": t["id"], "task": _clean(t["detail"])[:220], "due": t["due"]} for t in shareable]
+        out = {}
+        for i in range(0, len(items), 25):  # in batches, so long lists don't get cut off
+            try:
+                part = core._extract_json(core._chat(sarvam, system, json.dumps(items[i:i + 25]), 1500))
+            except Exception as e:
+                print("ranking batch failed:", e, flush=True)
+                continue
+            out.setdefault("priority", {}).update(part.get("priority") or {})
+            out.setdefault("duplicates", []).extend(part.get("duplicates") or [])
+        for tid, p in (out.get("priority") or {}).items():
+            if tid in fresh:
+                fresh[tid]["priority"] = int(p) if str(p) in "123" else 2
+        for group in out.get("duplicates") or []:
+            group = [g for g in group if g in fresh]
+            if len(group) < 2:
+                continue
+            keep = sorted(group, key=lambda g: (not fresh[g]["link"], fresh[g]["due"] or "9999"))[0]
+            for g in group:
+                if g != keep and _same_thing(fresh[g], fresh[keep]):
+                    fresh[g]["merged_into"] = keep
+                    fresh[keep]["due"] = min(filter(None, [fresh[keep]["due"], fresh[g]["due"]]), default="")
+                    fresh[keep]["link"] = fresh[keep]["link"] or fresh[g]["link"]
+                    fresh[keep].setdefault("also", []).append(fresh[g]["source"])
+    # Private tasks are merged on this Mac only, by shared words.
+    priv = [t for t in fresh.values() if t["private"] and t["status"] == "open" and not t.get("merged_into")]
+    for i, a in enumerate(priv):
+        for b in priv[i + 1:]:
+            if not a.get("merged_into") and not b.get("merged_into") and _same_thing(a, b):
+                b["merged_into"] = a["id"]
+                a["due"] = min(filter(None, [a["due"], b["due"]]), default="")
+    state["tasks"] = fresh
+    state["built_at"] = datetime.now().isoformat(timespec="minutes")
+    save(state)
+    return state
+
+
+def ranked(state: dict) -> list:
+    today = date.today().isoformat()
+    open_tasks = [t for t in state["tasks"].values()
+                  if t["status"] == "open" and not t.get("merged_into")
+                  and (t.get("snooze_until") or "") <= today]
+
+    week = (date.today() + timedelta(days=7)).isoformat()
+    month = (date.today() + timedelta(days=30)).isoformat()
+
+    def key(t):  # deadlines this week first, then this month, then the rest by priority
+        due = t["due"] or "9999-12-31"
+        if due <= week:
+            return (0, due, t.get("priority", 2))
+        if due <= month:
+            return (1, t.get("priority", 2), due)
+        return (2, t.get("priority", 2), due)
+    return sorted(open_tasks, key=key)
+
+
+# ---------- the guided loop ----------
+
+def _steps(sarvam, t: dict) -> list:
+    system = ("Split this task into 2-5 concrete steps to finish it. For each step say who does it: "
+              "'myelin' ONLY for writing text (a draft answer, a message, notes or a checklist) from what is already known. "
+              "Myelin cannot record audio or video, take screenshots, log in, open websites, upload or submit. "
+              "'you' for anything needing a login, a website, a submit, a call, a payment, a decision or "
+              "personal facts. Never invent facts. Return ONLY JSON: {\"steps\": [{\"text\": \"...\", \"who\": \"you|myelin\"}]}.")
+    user = f"Task: {t['detail']}\nDue: {t['due'] or 'none'}"
+    try:
+        if t["private"]:
+            out = json.loads(guard.local_model(system, user))  # private: planned on this Mac only
+        else:
+            out = core._extract_json(core._chat(sarvam, system, _clean(user), 700))
+        steps = [{"text": s["text"], "who": s.get("who", "you"), "done": False}
+                 for s in out.get("steps", []) if s.get("text")]
+    except Exception:
+        steps = []
+    return steps or [{"text": "Do it, then say 'done'", "who": "you", "done": False}]
+
+
+def _do_myelin_steps(sarvam, t: dict, progress=lambda m: None) -> None:
+    os.makedirs(WORK_DIR, exist_ok=True)
+    for i, s in enumerate(t["steps"]):
+        if s["who"] != "myelin" or s["done"]:
+            continue
+        progress(f"Myelin is working on: {s['text']}")
+        system = ("Do this step for the person. Use only the facts given; where a fact is missing, leave a clear "
+                  "[fill in: ...] gap. Be concise and practical. Plain text or simple markdown.")
+        user = f"Task: {t['detail']}\nStep: {s['text']}"
+        try:
+            text = guard.local_model("Return JSON {\"text\": \"...\"}. " + system, user) if t["private"] \
+                else core._chat(sarvam, system, _clean(user), 1200)
+            if t["private"]:
+                text = json.loads(text).get("text", "")
+        except Exception as e:
+            text = f"(Myelin couldn't finish this step: {e})"
+        path = os.path.join(WORK_DIR, f"{t['id']}_{i + 1}.md")
+        with open(path, "w") as f:
+            f.write(f"# {t['title']}\n\n## {s['text']}\n\n{text}\n")
+        s.update(done=True, output=os.path.basename(path))
+
+
+def next_up(state: dict) -> dict:
+    order = ranked(state)
+    cur = state["tasks"].get(state.get("current") or "")
+    if not cur or cur["status"] != "open":
+        cur = order[0] if order else None
+    after = [t for t in order if not cur or t["id"] != cur["id"]][:2]
+    return {"task": cur, "after": [{"title": t["title"], "due": _when(t["due"])} for t in after],
+            "all": [{"title": t["title"], "due": _when(t["due"]), "source": t["source"]} for t in order],
+            "open_count": len(order), "due_label": _when(cur["due"]) if cur else "",
+            "done_today": sum(1 for t in state["tasks"].values()
+                              if t["status"] == "done" and (t.get("done_at") or "").startswith(date.today().isoformat()))}
+
+
+def propose_line(n: dict) -> str:
+    t = n["task"]
+    if not t:
+        return "Nothing is waiting on you. Go read, run or play music."
+    due = f", due {n['due_label']}" if n["due_label"] else ""
+    why = f" {t['why'].rstrip('.')}." if t.get("why") else ""
+    return f"Next up: {t['title']}{due}.{why} Want to take it now?"
+
+
+def accept(sarvam, progress=lambda m: None) -> str:
+    state = load()
+    n = next_up(state)
+    t = n["task"]
+    if not t:
+        return propose_line(n)
+    state["current"] = t["id"]
+    if not t.get("steps"):
+        progress("Planning the steps…")
+        t["steps"] = _steps(sarvam, t)
+    _do_myelin_steps(sarvam, t, progress)
+    save(state)
+    mine = [s for s in t["steps"] if s["who"] == "myelin"]
+    yours = [s for s in t["steps"] if s["who"] == "you" and not s["done"]]
+    said = f"I've done {len(mine)} step{'s' if len(mine) != 1 else ''} and left the draft below. " if mine else ""
+    return said + (f"Your first step: {yours[0]['text'].rstrip('.')}. Tell me when it's done." if yours else "Say 'done' when it's finished.")
+
+
+def later() -> str:
+    state = load()
+    n = next_up(state)
+    if n["task"]:
+        state["tasks"][n["task"]["id"]]["snooze_until"] = (date.today() + timedelta(days=1)).isoformat()
+        state["current"] = None
+        save(state)
+    return "Okay, I'll bring it back tomorrow. " + propose_line(next_up(load()))
+
+
+def step_done() -> str:
+    """You finished a step: tick it, or finish the task if it was the last one."""
+    state = load()
+    t = next_up(state)["task"]
+    if not t:
+        return propose_line(next_up(state))
+    pending = [s for s in t.get("steps", []) if not s["done"]]
+    if len(pending) > 1:
+        pending[0]["done"] = True
+        save(state)
+        return f"Ticked. Next step: {pending[1]['text'].rstrip('.')}."
+    return finish(t["id"], "you said done")
+
+
+def finish(tid: str, note: str) -> str:
+    state = load()
+    t = state["tasks"].get(tid)
+    if not t:
+        return "I couldn't find that task."
+    t.update(status="done", done_note=note, done_at=datetime.now().isoformat(timespec="minutes"))
+    for s in t.get("steps", []):
+        s["done"] = True
+    state["current"] = None
+    save(state)
+    import home
+    home.log_handled(f"Checked off: {t['title']}", note)
+    return f"Checked off: {t['title']}. " + propose_line(next_up(load()))
+
+
+def find(words: str):
+    """Match spoken words to an open task, on this Mac."""
+    state = load()
+    best, score = None, 0.0
+    for t in ranked(state):
+        s = difflib.SequenceMatcher(None, words.lower(), t["title"].lower()).ratio()
+        overlap = len(set(re.findall(r"\w{4,}", words.lower())) & set(re.findall(r"\w{4,}", t["detail"].lower())))
+        s += 0.15 * overlap
+        if s > score:
+            best, score = t, s
+    return best if score >= 0.45 else None
+
+
+def evidence_from_email(emails: list) -> list:
+    """Tick off tasks when a confirmation email arrives (e.g. 'Thanks for applying')."""
+    ticked = []
+    state = load()
+    for e in emails:
+        text = f"{e.get('subject', '')} {e.get('body', '')[:600]}"
+        if not DONE_PROOF.search(text):
+            continue
+        sender = re.sub(r"<.*?>|\"", "", e.get("from", "")).lower()
+        words = set(re.findall(r"[a-z]{4,}", f"{sender} {e.get('subject', '')}".lower())) - {"thank", "thanks", "your", "application", "noreply", "careers", "jobs", "team"}
+        for t in ranked(state):
+            if words & set(re.findall(r"[a-z]{4,}", t["detail"].lower())):
+                ticked.append(finish(t["id"], f"proof: '{e.get('subject', '')[:60]}'"))
+                state = load()
+                break
+    return ticked
+
+
+# ---------- voice ----------
+
+YES = re.compile(r"^\s*(yes|yeah|yep|sure|ok(ay)?|let'?s (do|go|start)|go ahead|start|take it)\b", re.I)
+LATER = re.compile(r"\b(later|not now|tomorrow|skip|snooze)\b", re.I)
+DONE = re.compile(r"\b(done|finished|did it|completed|submitted|sent it)\b", re.I)
+NEXT = re.compile(r"\b(what'?s next|what next|next task|what should i do|what now)\b", re.I)
+
+
+def handle(sarvam, said: str):
+    """Return a reply if this was about tasks, else None (so normal chat handles it)."""
+    if NEXT.search(said):
+        return propose_line(next_up(load()))
+    if YES.search(said):
+        return "ACCEPT"  # app runs accept() in the background
+    if LATER.search(said):
+        return later()
+    if DONE.search(said):
+        n = next_up(load())
+        other = find(re.sub(DONE, "", said))
+        if other and (not n["task"] or other["id"] != n["task"]["id"]) and len(said.split()) > 3:
+            return finish(other["id"], "you said it's done")
+        return step_done()
+    return None

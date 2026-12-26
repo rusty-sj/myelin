@@ -146,6 +146,8 @@ def check(sarvam=None, progress=lambda msg: None) -> dict:
         progress(f"Reading new email {i} of {len(new)} privately on your Mac…")
         cache[e.get("gmail_id", f"demo{e['id']}")] = _read_locally(e)
     _write(CACHE_PATH, cache)
+    import tasks
+    tasks.evidence_from_email(new)  # e.g. "Thanks for applying" ticks the task off
     prev = latest()
     if not new and prev and time.time() - prev.get("checked_at", 0) < 60 * 60:
         return prev  # nothing new: no need to ask Sarvam again
