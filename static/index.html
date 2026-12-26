@@ -67,6 +67,10 @@
   .btn { border:none; border-radius:10px; padding:9px 16px; font:inherit; font-size:15px; cursor:pointer; }
   .btn.primary { background:var(--ink); color:#fff; }
   .btn.ghost { background:none; border:1px solid var(--line); color:var(--muted); }
+  .saywrap { position:relative; margin-top:14px; }
+  .saywrap .say { margin-top:0; padding-right:48px; }
+  .inmic { position:absolute; right:6px; top:50%; transform:translateY(-50%); width:34px; height:34px; border-radius:50%; border:none; background:var(--ink); color:#fff; cursor:pointer; font-size:15px; }
+  .inmic.rec { background:#b3412f; }
   .say { width:100%; margin-top:14px; font:inherit; font-size:14px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--bg); }
   .voicehint { color:var(--muted); font-size:12px; margin-top:10px; }
   .after { color:var(--muted); font-size:14px; margin:12px 4px 0; }
@@ -172,8 +176,11 @@ function renderNext(n) {
     <div class="src">From ${esc(t.source)}${t.link ? ` · <a href="${esc(t.link)}" target="_blank">open ↗</a>` : ""}${t.private ? " · 🔒 private, planned on this Mac" : ""}</div>
     ${stepHtml}
     <div class="actions">${actions}</div>
-    <input class="say" id="sayBox" placeholder="Or tell Myelin anything: “let's first fix the UI”, “I already recorded it”, “do a16z before this”…"
-      onkeydown="if(event.key==='Enter'&&this.value.trim()){post('/api/type',{text:this.value.trim()});this.value='';}">`;
+    <div class="saywrap">
+      <input class="say" id="sayBox" placeholder="Talk or type anything: “let's first fix the UI”, “I already recorded it”…"
+        onkeydown="if(event.key==='Enter'&&this.value.trim()){post('/api/type',{text:this.value.trim()});this.value='';}">
+      <button class="inmic" id="inMic" title="Click to talk, click again to send" onclick="toggle()">🎙</button>
+    </div>`;
   const back = (n.coming_back || []).map(c => `⏰ ${esc(c.title)} comes back at ${esc(c.at)}`).join("<br>");
   $("after").innerHTML = (back ? back + "<br>" : "") + (n.after.length ? "After that: " + n.after.map(a => esc(a.title) + (a.due ? ` (${esc(a.due)})` : "")).join(" · ") : "");
   $("allHead").textContent = `Full list (${n.open_count})`;
@@ -189,7 +196,7 @@ async function loadNext(announce) {
           if (d.audio) new Audio("data:audio/mp3;base64," + d.audio).play(); } catch (e) {}
   }
 }
-setInterval(() => { if (!recording) loadNext(true); }, 60000);
+setInterval(() => { const b = $("sayBox"); if (!recording && !(b && b.value)) loadNext(true); }, 60000);
 window.taskAction = action => post("/api/task", { action });
 
 function renderInbox(ib) {
@@ -270,7 +277,7 @@ async function preview() {
   try {
     const res = await fetch("/api/preview", { method:"POST", body:new Blob(chunks, { type:"audio/webm" }) });
     const data = await res.json();
-    if (recording && data.text) $("heard").textContent = `“${data.text}…”`;
+    if (recording && data.text) { $("heard").textContent = `“${data.text}…”`; if ($("sayBox")) $("sayBox").value = data.text + "…"; }
   } catch (e) {} finally { previewBusy = false; }
 }
 async function start() {
@@ -281,16 +288,20 @@ async function start() {
   rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); post("/api/talk", new Blob(chunks, { type:"audio/webm" }), true); };
   rec.start(500);
   previewTimer = setInterval(preview, 1500);
+  if ($("inMic")) { $("inMic").classList.add("rec"); $("inMic").textContent = "■"; }
+  if ($("sayBox")) { $("sayBox").value = ""; $("sayBox").placeholder = "Listening… click ■ to send"; }
   $("mic").classList.add("rec"); $("mic").textContent = "■"; $("hint").textContent = "Listening… click to stop";
   $("heard").textContent = "Listening…"; $("reply").textContent = "";
 }
 function stop() {
   if (!recording) return; recording = false; clearInterval(previewTimer);
   if (rec && rec.state === "recording") rec.stop();
+  if ($("inMic")) { $("inMic").classList.remove("rec"); $("inMic").textContent = "🎙"; }
+  if ($("sayBox")) { $("sayBox").value = ""; $("sayBox").placeholder = "Sending…"; }
   $("mic").classList.remove("rec"); $("mic").textContent = "🎙"; $("hint").textContent = "Click to talk · click again to stop (or press space)";
 }
 // One click to start, one click to stop (space bar works the same way)
-const toggle = () => recording ? stop() : start();
+function toggle() { return recording ? stop() : start(); }
 $("mic").addEventListener("click", toggle);
 document.addEventListener("keydown", e => { if (e.code === "Space" && !e.repeat && !["INPUT","TEXTAREA"].includes(document.activeElement.tagName)) { e.preventDefault(); toggle(); } });
 
