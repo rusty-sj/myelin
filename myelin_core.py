@@ -35,7 +35,7 @@ CARD_RULES = (
     "Rules: the human does the thinking; you never take over their ideas. "
     "Tag every idea with who it came from: 'you' if the human said it, 'ai' if you suggested it, "
     "'together' if you built on theirs. Prefer asking a sharp question over giving an answer. "
-    "Keep every field short and plain."
+    "Keep every field short and plain. Never invent filler questions: only list an open question if it is genuinely unresolved and matters. If the human asks you to do something you cannot do yet, say plainly what you would need to do it (e.g. access to a service) and offer the closest thing you can do now."
 )
 
 
@@ -90,7 +90,7 @@ def speak(c: SarvamAI, text: str) -> str:
     """Return base64 MP3 of the text."""
     r = c.text_to_speech.convert(
         text=text[:2400], language_code="en-IN", model="bulbul:v3",
-        speaker="priya", output_audio_codec="mp3",
+        speaker="priya", output_audio_codec="mp3", pace=1.25,
     )
     return "".join(r.audios)
 
@@ -105,7 +105,7 @@ def take_turn(c: SarvamAI, card: dict, said: str) -> tuple[dict, str]:
         "Return ONLY a JSON object with keys: goal, where_things_stand, next_step, "
         "open_questions (list of strings, max 3), new_ideas (list of {text, by}: ONLY ideas not already on the card; "
         "by='you' when the human said it, even if you rephrase it; 'ai' only for your own suggestions), "
-        "reply (what you say back, spoken, under 45 words, ending with ONE question that hands the turn back)."
+        "reply (what you say back, spoken, under 40 words; ask a question only if you truly need their input or their thinking)."
         " Keep existing values unless the human changed them."
     )
     out = _extract_json(_chat(c, CARD_RULES, prompt))

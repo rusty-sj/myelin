@@ -32,7 +32,7 @@ def write_brief(client: SarvamAI, plan: str) -> str:
 def speak(client: SarvamAI, text: str, out_path: str) -> None:
     r = client.text_to_speech.convert(
         text=text[:2400], language_code="en-IN", model="bulbul:v3",
-        speaker="priya", output_audio_codec="mp3",
+        speaker="priya", output_audio_codec="mp3", pace=1.25,
     )
     with open(out_path, "wb") as f:
         f.write(base64.b64decode("".join(r.audios)))

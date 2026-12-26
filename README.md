@@ -42,6 +42,8 @@ Anyone who feels AI-era busywork and constant switching have made their work sha
 - **Text-to-speech** (Bulbul) speaks the morning brief.
 - **Speech-to-text** (Saaras) listens when you talk.
 
+A small local model (via Ollama) acts as a privacy guard on your own computer, so the online model only sees what it needs.
+
 ## Try it
 
 ```
@@ -49,6 +51,7 @@ pip install sarvamai python-dotenv
 echo "SARVAM_API_KEY=your_key" > .env
 python brief.py examples/plan.md out/brief.mp3   # spoken morning brief
 python app.py                                      # thread card app at http://localhost:8765
+python guard_demo.py                               # privacy guard demo (needs Ollama + qwen2.5:7b)
 ```
 
 Your plans stay in your own private files. This repo holds only code and sample data.
@@ -57,5 +60,7 @@ Your plans stay in your own private files. This repo holds only code and sample 
 
 - **Day 1 (25 Dec):** a spoken morning brief from a plan file.
 - **Day 1 (25 Dec):** the thread card. You talk, Myelin keeps a shared whiteboard (goal, where things stand, whose turn, next step, open questions, and whose idea was whose), replies by voice and hands the turn back with a question. "Park" before you step away; "Where was I?" brings you back.
+
+- **Day 2 (26 Dec):** privacy guard. A local model on your own computer (Qwen 2.5 7B via Ollama) reads raw emails first. Bank, health and insurance mail never leaves the device. Everything else becomes a short summary with names, numbers, amounts and links hidden. Only that goes to Sarvam's model, which decides what's urgent. Real names are restored locally, and a privacy receipt shows exactly what was sent.
 
 *Built for the Sarvam Year-End Hackathon.*

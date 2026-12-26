@@ -1,0 +1,12 @@
+[
+  {"id": 1, "from": "Priya Menon <priya.menon@northwind-ai.example>", "subject": "Interview availability for Staff Engineer role",
+   "body": "Hi Asha, thanks for applying to Northwind AI. Could you share two time slots this week for a 45-minute call with our engineering lead, Rahul? You can reach me at +91 98765 43210."},
+  {"id": 2, "from": "HDFC Alerts <alerts@bank.example>", "subject": "Your credit card statement is ready",
+   "body": "Dear Asha, your statement for card ending 4821 is ready. Total due: ₹48,230 by 5 Jan. Account 501002345678."},
+  {"id": 3, "from": "SkyFly Airlines <refunds@skyfly.example>", "subject": "Refund processed for booking QX7781",
+   "body": "Hello Asha, your refund of ₹3,650 for booking QX7781 has been processed and should reach you in 5-7 days. Details: https://skyfly.example/refund/QX7781"},
+  {"id": 4, "from": "Dr. Kavita Rao Clinic <appointments@clinic.example>", "subject": "Your lab results are available",
+   "body": "Dear Asha, your blood test results are ready. Please call 080-4567-8901 to book a follow-up with Dr. Kavita Rao."},
+  {"id": 5, "from": "The Weekly Dev <news@weeklydev.example>", "subject": "10 tools to try this week",
+   "body": "This week: new open-source tools for local AI, a guide to focus at work, and more. Read online at https://weeklydev.example/issue/42"}
+]
