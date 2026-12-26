@@ -51,9 +51,9 @@
   </header>
 
   <div class="hero">
-    <button id="mic" title="Hold to talk">🎙</button>
+    <button id="mic" title="Click to talk">🎙</button>
     <div class="prompt" id="prompt">What's on your mind?</div>
-    <div class="hint">Hold the button or the space bar to talk</div>
+    <div class="hint" id="hint">Click to talk · click again to stop (or press space)</div>
     <div id="parked"></div>
     <div id="heard"></div>
     <div id="reply"></div>
@@ -156,17 +156,18 @@ async function start() {
   rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); post("/api/talk", new Blob(chunks, { type:"audio/webm" }), true); };
   rec.start(500);
   previewTimer = setInterval(preview, 1500);
-  $("mic").classList.add("rec"); $("heard").textContent = "Listening…"; $("reply").textContent = "";
+  $("mic").classList.add("rec"); $("mic").textContent = "■"; $("hint").textContent = "Listening… click to stop";
+  $("heard").textContent = "Listening…"; $("reply").textContent = "";
 }
 function stop() {
   if (!recording) return; recording = false; clearInterval(previewTimer);
   if (rec && rec.state === "recording") rec.stop();
-  $("mic").classList.remove("rec");
+  $("mic").classList.remove("rec"); $("mic").textContent = "🎙"; $("hint").textContent = "Click to talk · click again to stop (or press space)";
 }
-$("mic").addEventListener("mousedown", start); $("mic").addEventListener("mouseup", stop); $("mic").addEventListener("mouseleave", stop);
-$("mic").addEventListener("touchstart", e => { e.preventDefault(); start(); }); $("mic").addEventListener("touchend", stop);
-document.addEventListener("keydown", e => { if (e.code === "Space" && document.activeElement.tagName !== "INPUT") { e.preventDefault(); start(); } });
-document.addEventListener("keyup", e => { if (e.code === "Space" && document.activeElement.tagName !== "INPUT") { e.preventDefault(); stop(); } });
+// One click to start, one click to stop (space bar works the same way)
+const toggle = () => recording ? stop() : start();
+$("mic").addEventListener("click", toggle);
+document.addEventListener("keydown", e => { if (e.code === "Space" && !e.repeat && document.activeElement.tagName !== "INPUT") { e.preventDefault(); toggle(); } });
 
 $("needsMore").onclick = () => { showAllNeeds = !showAllNeeds; render(lastHome); };
 $("waitToggle").onclick = () => { const w = $("waiting"); const open = w.classList.toggle("folded"); $("waitToggle").textContent = open ? "show ▸" : "hide ▾"; };

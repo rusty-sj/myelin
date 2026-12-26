@@ -73,8 +73,11 @@ class Handler(BaseHTTPRequestHandler):
             core.save_card(card)
             self._json({"card": card, "reply": reply, "said": locals().get("reply_said", ""),
                         "home": home.home(), "audio": core.speak(SARVAM, reply)})
-        except Exception as e:  # keep the demo alive; show the error in the UI
-            self._json({"error": str(e)[:300]}, 500)
+        except Exception as e:  # keep the demo alive; show a readable error in the UI
+            code = getattr(e, "status_code", "")
+            body = getattr(e, "body", "") or str(e)
+            print(f"ERROR {self.path} {code} {body}", flush=True)
+            self._json({"error": f"Something went wrong ({code}): {str(body)[:200]}"}, 500)
 
     def log_message(self, *args):
         pass
