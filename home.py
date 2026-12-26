@@ -30,12 +30,18 @@ def _write(path, obj):
         json.dump(obj, f, indent=1)
 
 
-def log_privacy(sent: int, kept: int) -> None:
+def log_privacy(sent, kept) -> None:
+    """Count each email once per day (lists of ids), however many times the inbox is re-checked."""
     today = date.today().isoformat()
     log = _read(PRIVACY_PATH, {})
     day = log.get(today, {"sent": 0, "kept": 0})
-    day["sent"] += sent
-    day["kept"] += kept
+    if isinstance(sent, list):
+        day["sent_ids"] = sorted(set(day.get("sent_ids", [])) | set(sent))
+        day["kept_ids"] = sorted(set(day.get("kept_ids", [])) | set(kept))
+        day["sent"], day["kept"] = len(day["sent_ids"]), len(day["kept_ids"])
+    else:
+        day["sent"] += sent
+        day["kept"] += kept
     log[today] = day
     _write(PRIVACY_PATH, log)
 

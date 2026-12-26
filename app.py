@@ -177,7 +177,8 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     reply = tasks.interpret(SARVAM, said)
                     if reply.startswith("AWAY:"):
-                        plan = tasks.plan_break(int(reply[5:]))
+                        _, mins, asked = reply.split(":", 2)
+                        plan = tasks.plan_break(int(mins), [x for x in asked.split(",") if x])
                         reply = tasks.break_line(plan)
                         threading.Thread(target=lambda: _locked(lambda: tasks.work_during_break(SARVAM)), daemon=True).start()
                     if reply == "ACCEPT":

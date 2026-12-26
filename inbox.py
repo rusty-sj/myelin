@@ -213,7 +213,8 @@ def check(sarvam=None, progress=lambda msg: None) -> dict:
               "sent": len(outgoing), "kept": len(private), "new": len(new)}
     _write(RESULT_PATH, result)
     import home
-    home.log_privacy(len(outgoing), len(private))
+    ids = {e["id"]: e.get("gmail_id", f"demo{e['id']}") for e in emails}
+    home.log_privacy([ids[n["id"]] for n in outgoing], [ids[p["id"]] for p in private])
     home.log_handled("Checked your inbox", f"{len(needs)} need you, {len(fyi)} FYI, {len(private)} kept private")
     return result
 

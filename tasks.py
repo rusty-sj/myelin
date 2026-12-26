@@ -274,12 +274,12 @@ def _do_myelin_steps(sarvam, t: dict, progress=lambda m: None) -> None:
             progress(f"Searching the web: {s['text'][:60]}…")
             try:
                 qs = core._extract_json(core._chat(
-                    sarvam, "Write 1 to 3 short web search queries (under 10 words each), ONE PER separate thing "
+                    sarvam, "Write 1 to 5 short web search queries (under 10 words each), ONE PER separate thing "
                             "to look up (e.g. one per conference or company), including the year if relevant. "
                             "Disambiguate names using the person's field (software engineering, AI, data): e.g. "
                             "'Current London' is Confluent's data streaming conference, so search 'Confluent Current London 2027 call for papers'. "
                             f"Today is {date.today():%d %b %Y}. Return ONLY JSON: {{\"queries\": [\"...\"]}}.",
-                    _clean(f"The person: Staff software engineer (backend, payments, AI). Task: {t['detail']}. Step: {s['text']}"), 200)).get("queries", [])[:3]
+                    _clean(f"The person: Staff software engineer (backend, payments, AI). Task: {t['detail']}. Step: {s['text']}"), 200)).get("queries", [])[:5 if t.get("asked") else 3]
                 blocks = []
                 for qi, q in enumerate(qs):
                     progress(f"Searching the web: {q}")
@@ -476,14 +476,25 @@ def _minutes(text: str) -> int:
     return int(n * 60 if m.group(2).lower().startswith("h") else n)
 
 
-def plan_break(minutes: int) -> dict:
-    """Decide what Myelin will do while you're away (only things it can really do)."""
+def add_request(title: str, detail: str) -> str:
+    """Something you asked Myelin to do: it goes first in the queue."""
+    state = load()
+    tid = _id("asked", title + datetime.now().isoformat(timespec="minutes"))
+    state["tasks"][tid] = {"id": tid, "source": "you asked", "title": title[:90], "detail": detail or title,
+                           "why": "You asked for this.", "due": date.today().isoformat(), "link": "",
+                           "myelin_can_help": True, "private": _private(detail or title), "status": "open",
+                           "priority": 1, "asked": True}
+    save(state)
+    return tid
+
+
+def plan_break(minutes: int, asked: list = None) -> dict:
+    """Decide what Myelin will do while you're away: what you asked first, then only work it can really do."""
     state = load()
     order = ranked(state)
-    shareable = [t for t in order if not t["private"]]
-    work = [t for t in shareable if t["due"] == date.today().isoformat()][:1]
-    work += [t for t in shareable if t.get("myelin_can_help") and t not in work][:2]
-    work += [t for t in shareable if t not in work][:max(0, 3 - len(work))]
+    work = [state["tasks"][i] for i in (asked or []) if i in state["tasks"]]
+    if len(work) < 2:  # only fill spare time with tasks Myelin can actually move forward
+        work += [t for t in order if t.get("myelin_can_help") and not t["private"] and t not in work][:2 - len(work)]
     until = datetime.now() + timedelta(minutes=minutes)
     for t in order:  # tasks due today come back the moment you're back
         if t["due"] == date.today().isoformat():
@@ -497,10 +508,9 @@ def plan_break(minutes: int) -> dict:
 
 def break_line(p: dict) -> str:
     titles = [t["title"] for t in p["work"]]
-    todo = ("; ".join(titles[:-1]) + " and " + titles[-1]) if len(titles) > 1 else (titles[0] if titles else "")
-    return (f"Enjoy your break. Until {p['until'].strftime('%-I:%M %p')} I'll check your inbox every 15 minutes"
-            + (f" and prepare drafts and steps for {todo}" if todo else "")
-            + ". I won't submit or send anything. When you're back, say 'I'm back' and I'll read it out.")
+    todo = ("; ".join(titles[:-1]) + "; and " + titles[-1]) if len(titles) > 1 else (titles[0] if titles else "")
+    return (f"Enjoy your break. Until {p['until'].strftime('%-I:%M %p')} I'll work on: {todo}. "
+            "I'll also keep an eye on your inbox. Nothing gets submitted or sent without you.")
 
 
 def work_during_break(sarvam, progress=lambda m: None) -> None:
@@ -565,7 +575,9 @@ INTERPRET = (
     "\"later\" (set the current task aside; set \"when\" to their words like 'in 2 hours', 'at 10 pm', 'tomorrow', or '' ), "
     "\"drop\" (they don't want to do a task at all; set \"task\" by number), "
     "\"switch\" (they want to work on another listed task now; set \"task\" by number), "
-    "\"away\" (they are taking a break or stepping away; set \"when\" to how long, e.g. '2 hours'), "
+    "\"away\" (they are taking a break or stepping away; set \"when\" to how long, e.g. '2 hours'; and set "
+    "\"requests\" to EVERY piece of work they ask you to do meanwhile, each as {\"title\": short, \"detail\": full instructions in their words}), "
+    "\"bye\" (they are just saying goodbye or thanks; nothing to do), "
     "\"back\" (they are back from a break), "
     "\"other_work\" (they want to do something not in the list first, e.g. keep building; set \"when\" if they said), "
     "\"note\" (they're giving information about the current task, e.g. 'I already recorded it'), "
@@ -612,8 +624,17 @@ def interpret(sarvam, said: str) -> str:
 
     if action == "start":
         return "ACCEPT"
+    if action == "bye":
+        away = state.get("away")
+        if away and away.get("status") == "working":
+            return f"Enjoy! I'm on it until {datetime.fromisoformat(away['until']).strftime('%-I:%M %p')}."
+        return reply or "Bye for now."
     if action == "away":
-        return "AWAY:" + str(_minutes(when or said))
+        away = state.get("away")
+        if away and away.get("status") == "working" and not out.get("requests"):
+            return f"You're all set. I'm on it until {datetime.fromisoformat(away['until']).strftime('%-I:%M %p')}."
+        ids = [add_request(r.get("title", ""), r.get("detail", "")) for r in (out.get("requests") or []) if r.get("title")]
+        return "AWAY:" + str(_minutes(when or said)) + ":" + ",".join(ids)
     if action == "back":
         return welcome_back()
     if action == "step_done":
