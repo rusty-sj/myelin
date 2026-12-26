@@ -240,7 +240,7 @@ def _steps(sarvam, t: dict) -> list:
               "Myelin cannot record audio or video, take screenshots, log in, fill forms, upload or submit. "
               "'you' for anything needing a login, a website, a submit, a call, a payment, a decision or "
               "personal facts. Never invent facts. Return ONLY JSON: {\"steps\": [{\"text\": \"...\", \"who\": \"you|myelin\"}]}.")
-    user = f"About the person:\n{_profile()}\n\nTask: {t['detail']}\nDue: {t['due'] or 'none'}"
+    user = f"About the person:\n{_profile(t['detail'])}\n\nTask: {t['detail']}\nDue: {t['due'] or 'none'}"
     try:
         if t["private"]:
             out = json.loads(guard.local_model(system, user))  # private: planned on this Mac only
@@ -253,11 +253,44 @@ def _steps(sarvam, t: dict) -> list:
     return steps or [{"text": "Do it, then say 'done'", "who": "you", "done": False}]
 
 
-def _profile() -> str:
+def _profile(task_text: str = "") -> str:
+    """Only the part of your profile that fits the task: career facts for job tasks, Myelin facts for product tasks."""
     try:
-        return open(os.path.join(DATA, "profile.md")).read()
+        text = open(os.path.join(DATA, "profile.md")).read()
     except OSError:
         return ""
+    head, _, myelin = text.partition("## Myelin")
+    product = re.search(r"myelin|hackathon|sarvam|product|design|logo|screen|checkpoint", task_text, re.I)
+    job = re.search(r"job|role|apply|application|fellowship|resume|cv|interview|company|recruit|visa|abroad", task_text, re.I)
+    parts = []
+    if job or not product:
+        parts.append(head)
+    if product:
+        parts.append("## Myelin" + myelin)
+    return "\n".join(parts)
+
+
+URL_RX = re.compile(r"\b(?:https?://)?((?:[a-z0-9-]+\.)+(?:com|so|ai|io|org|dev|app|co|net|eu)/[^\s)\]]+)", re.I)
+
+
+def _known_pages(text: str) -> str:
+    """Read pages the task names directly (forms, repos) before searching the web."""
+    import research
+    blocks = []
+    for i, u in enumerate(dict.fromkeys(m.group(1).rstrip(".,;") for m in URL_RX.finditer(text))):
+        page = research.read_page("https://" + u, 5000)
+        if page:
+            blocks.append(f"[0.{i + 1}] https://{u}\n{page}")
+    return "\n\n".join(blocks[:3])
+
+
+def _check_links(text: str, allowed: str) -> str:
+    """Remove any cited link that wasn't actually in the sources (no made-up sources)."""
+    def fix(m):
+        url = m.group(0).rstrip(".,;)")
+        core_url = re.sub(r"^https?://(www\.)?", "", url).rstrip("/")
+        return m.group(0) if core_url and core_url in allowed else "(unverified source removed)"
+    return re.sub(r"https?://[^\s)\]]+", fix, text)
 
 
 def _do_myelin_steps(sarvam, t: dict, progress=lambda m: None) -> None:
@@ -266,8 +299,9 @@ def _do_myelin_steps(sarvam, t: dict, progress=lambda m: None) -> None:
         if s["who"] != "myelin" or s["done"]:
             continue
         progress(f"Myelin is working on: {s['text']}")
-        system = ("Do this step for the person. Use only the facts given; where a fact is missing, leave a clear "
-                  "[fill in: ...] gap. Be concise and practical. Plain text or simple markdown.")
+        system = ("Do this step for the person. Use the facts given (about the person, the task, earlier steps and sources) "
+                  "and fill in as much as you can from them, finished and ready to use. Only where a fact is truly not given, "
+                  "leave a clear [fill in: ...] gap. Never invent facts. Be concise and practical. Plain text or simple markdown.")
         import research
         sources = ""
         if not t["private"] and research.available() and re.match(r"\s*(research|look up|find|check|search)", s["text"], re.I):
@@ -279,15 +313,20 @@ def _do_myelin_steps(sarvam, t: dict, progress=lambda m: None) -> None:
                             "Disambiguate names using the person's field (software engineering, AI, data): e.g. "
                             "'Current London' is Confluent's data streaming conference, so search 'Confluent Current London 2027 call for papers'. "
                             f"Today is {date.today():%d %b %Y}. Return ONLY JSON: {{\"queries\": [\"...\"]}}.",
-                    _clean(f"The person: Staff software engineer (backend, payments, AI). Task: {t['detail']}. Step: {s['text']}"), 200)).get("queries", [])[:5 if t.get("asked") else 3]
+                    _clean(f"Context: {_profile(t['detail'] + ' ' + s['text'])[:900]}\nTask: {t['detail']}. Step: {s['text']}"), 200)).get("queries", [])[:5 if t.get("asked") else 3]
                 blocks = []
                 for qi, q in enumerate(qs):
                     progress(f"Searching the web: {q}")
                     blocks.append(f"### Results for: {q}\n" + research.gather(q).replace("\n[", f"\n[{qi + 1}."))
+                known = _known_pages(f"{t['detail']} {s['text']} {_profile(t['detail'] + ' ' + s['text'])}")
+                if known:
+                    blocks.insert(0, "### Pages you named (read directly)\n" + known)
                 sources = "\n\n".join(blocks)
                 system += (" Use ONLY the numbered web sources given. After every fact put its source link. "
                            "Mark a fact (confirmed) if two different sites agree, otherwise (one source). "
-                           "End with 'Not confirmed:' listing what you could not verify. Prefer official sites and the newest dates.")
+                           "End with 'Not confirmed:' listing what you could not verify. Prefer official sites and the newest dates. "
+                           "Be specific and concrete: name real products, what each actually shows on screen, and give "
+                           "clear recommendations with reasons. No generic advice or buzzwords.")
             except Exception as e:
                 sources = f"(web search failed: {e})"
         notes = "; ".join(t.get("notes", []))
@@ -298,7 +337,7 @@ def _do_myelin_steps(sarvam, t: dict, progress=lambda m: None) -> None:
                     earlier += open(os.path.join(WORK_DIR, prev["output"])).read()[:4000] + "\n"
                 except OSError:
                     pass
-        user = f"About the person:\n{_profile()}\n\nTask: {t['detail']}\nTheir notes: {notes or 'none'}\nStep: {s['text']}"
+        user = f"About the person:\n{_profile(t['detail'] + ' ' + s['text'])}\n\nTask: {t['detail']}\nTheir notes: {notes or 'none'}\nStep: {s['text']}"
         try:
             text = guard.local_model("Return JSON {\"text\": \"...\"}. " + system, user) if t["private"] \
                 else core._chat(sarvam, system, _clean(user)
@@ -308,6 +347,8 @@ def _do_myelin_steps(sarvam, t: dict, progress=lambda m: None) -> None:
                 text = json.loads(text).get("text", "")
         except Exception as e:
             text = f"(Myelin couldn't finish this step: {e})"
+        if not t["private"]:
+            text = _check_links(text, sources + earlier + _profile(t["detail"]))
         path = os.path.join(WORK_DIR, f"{t['id']}_{i + 1}.md")
         with open(path, "w") as f:
             f.write(f"# {t['title']}\n\n## {s['text']}\n\n{text}\n")
