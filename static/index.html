@@ -162,8 +162,8 @@ function renderNext(n) {
       return `<li class="${cls}"><span class="ic">${ic}</span><span>${esc(x.text)}<span class="who">${x.who === "myelin" ? "Myelin" : "you"}</span>${out}</span></li>`;
     }).join("")}</ul>` : "";
   const actions = steps.length
-    ? `<button class="btn primary" onclick="taskAction('done')">✓ Done with this step</button><button class="btn ghost" onclick="taskAction('later')">Not now</button>`
-    : `<button class="btn primary" onclick="taskAction('accept')">Let's do it</button><button class="btn ghost" onclick="taskAction('later')">Not now</button>`;
+    ? `<button class="btn primary" onclick="taskAction('done')">✓ Done with this step</button><button class="btn ghost" onclick="taskAction('later_today')">Later today</button>`
+    : `<button class="btn primary" onclick="taskAction('accept')">Let's do it</button><button class="btn ghost" onclick="taskAction('later_today')">Later today</button><button class="btn ghost" onclick="taskAction('later')">Tomorrow</button>`;
   $("nextCard").innerHTML = `
     <div class="label"><span>Next up</span>${n.due_label ? `<span class="due">due ${esc(n.due_label)}</span>` : ""}</div>
     <h2>${esc(t.title)}</h2>
@@ -171,12 +171,23 @@ function renderNext(n) {
     <div class="src">From ${esc(t.source)}${t.link ? ` · <a href="${esc(t.link)}" target="_blank">open ↗</a>` : ""}${t.private ? " · 🔒 private, planned on this Mac" : ""}</div>
     ${stepHtml}
     <div class="actions">${actions}</div>
-    <div class="voicehint">Or just say: “let's do it” · “not now” · “done” · “what's next?”</div>`;
-  $("after").innerHTML = n.after.length ? "After that: " + n.after.map(a => esc(a.title) + (a.due ? ` (${esc(a.due)})` : "")).join(" · ") : "";
+    <div class="voicehint">Or just say: “let's do it” · “let's do some more work first” · “at 10 pm” · “tomorrow” · “done” · “what's next?”</div>`;
+  const back = (n.coming_back || []).map(c => `⏰ ${esc(c.title)} comes back at ${esc(c.at)}`).join("<br>");
+  $("after").innerHTML = (back ? back + "<br>" : "") + (n.after.length ? "After that: " + n.after.map(a => esc(a.title) + (a.due ? ` (${esc(a.due)})` : "")).join(" · ") : "");
   $("allHead").textContent = `Full list (${n.open_count})`;
   $("all").innerHTML = (n.all || []).map((a, i) => `<div class="fyi">${i + 1}. ${esc(a.title)} <span class="why">${a.due ? esc(a.due) + " · " : ""}${esc(a.source)}</span></div>`).join("");
 }
-async function loadNext() { renderNext(await (await fetch("/api/next")).json()); }
+async function loadNext(announce) {
+  const prev = lastNext && lastNext.task ? lastNext.task.id : null;
+  const n = await (await fetch("/api/next")).json();
+  renderNext(n);
+  if (announce && n.task && prev && n.task.id !== prev) {
+    $("reply").textContent = n.line;
+    try { const r = await fetch("/api/say", { method:"POST", body:JSON.stringify({ text:n.line }) }); const d = await r.json();
+          if (d.audio) new Audio("data:audio/mp3;base64," + d.audio).play(); } catch (e) {}
+  }
+}
+setInterval(() => { if (!recording) loadNext(true); }, 60000);
 window.taskAction = action => post("/api/task", { action });
 
 function renderInbox(ib) {

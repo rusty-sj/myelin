@@ -209,10 +209,10 @@ def rebuild(sarvam=None) -> dict:
 
 
 def ranked(state: dict) -> list:
-    today = date.today().isoformat()
+    now = datetime.now().isoformat(timespec="minutes")
     open_tasks = [t for t in state["tasks"].values()
                   if t["status"] == "open" and not t.get("merged_into")
-                  and (t.get("snooze_until") or "") <= today]
+                  and (t.get("snooze_until") or "") <= now]
 
     week = (date.today() + timedelta(days=7)).isoformat()
     month = (date.today() + timedelta(days=30)).isoformat()
@@ -279,6 +279,10 @@ def next_up(state: dict) -> dict:
     return {"task": cur, "after": [{"title": t["title"], "due": _when(t["due"])} for t in after],
             "all": [{"title": t["title"], "due": _when(t["due"]), "source": t["source"]} for t in order],
             "open_count": len(order), "due_label": _when(cur["due"]) if cur else "",
+            "coming_back": [{"title": t["title"], "at": datetime.fromisoformat(t["snooze_until"]).strftime("%-I:%M %p")}
+                            for t in state["tasks"].values()
+                            if t["status"] == "open" and "T" in (t.get("snooze_until") or "")
+                            and t["snooze_until"] > datetime.now().isoformat(timespec="minutes")],
             "done_today": sum(1 for t in state["tasks"].values()
                               if t["status"] == "done" and (t.get("done_at") or "").startswith(date.today().isoformat()))}
 
@@ -308,6 +312,43 @@ def accept(sarvam, progress=lambda m: None) -> str:
     yours = [s for s in t["steps"] if s["who"] == "you" and not s["done"]]
     said = f"I've done {len(mine)} step{'s' if len(mine) != 1 else ''} and left the draft below. " if mine else ""
     return said + (f"Your first step: {yours[0]['text'].rstrip('.')}. Tell me when it's done." if yours else "Say 'done' when it's finished.")
+
+
+def _parse_when(said: str) -> datetime:
+    """'in 2 hours', 'in 30 minutes', 'at 10 pm', 'at 9:30' -> a time today; default: 2 hours from now."""
+    now = datetime.now()
+    m = re.search(r"in (\d+|an|a|half an) (hours?|minutes?|mins?)", said, re.I)
+    if m:
+        n = {"an": 1, "a": 1, "half an": 0.5}.get(m.group(1).lower(), None) or float(m.group(1))
+        return now + (timedelta(hours=n) if m.group(2).lower().startswith("hour") else timedelta(minutes=n))
+    m = re.search(r"at (\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?", said, re.I)
+    if m:
+        h, mins = int(m.group(1)), int(m.group(2) or 0)
+        ampm = (m.group(3) or "").lower()
+        if ampm.startswith("p") and h < 12:
+            h += 12
+        elif not ampm and h < 8:
+            h += 12  # "at 9" in the evening is more likely than 9 AM
+        return now.replace(hour=h % 24, minute=mins, second=0, microsecond=0)
+    return now + timedelta(hours=2)
+
+
+def later_today(said: str = "") -> str:
+    """Put the current task aside for a while today, and bring it back before its deadline."""
+    state = load()
+    n = next_up(state)
+    t = n["task"]
+    if not t:
+        return "Nothing is waiting. What would you like to work on?"
+    when = _parse_when(said)
+    if t["due"] == date.today().isoformat():
+        latest = datetime.now().replace(hour=22, minute=30, second=0, microsecond=0)
+        when = min(when, latest)  # leave time before a midnight deadline
+    state["tasks"][t["id"]]["snooze_until"] = when.isoformat(timespec="minutes")
+    state["current"] = None
+    save(state)
+    return (f"Sure. I'll bring back {t['title']} at {when.strftime('%-I:%M %p')}. "
+            "What would you like to work on?")
 
 
 def later() -> str:
@@ -383,6 +424,8 @@ def evidence_from_email(emails: list) -> list:
 # ---------- voice ----------
 
 YES = re.compile(r"^\s*(yes|yeah|yep|sure|ok(ay)?|let'?s (do|go|start)|go ahead|start|take it)\b", re.I)
+LATER_TODAY = re.compile(r"(more work|something else|other (stuff|things|work)|before (the|that|this|we)|"
+                         r"\bfirst\b|in a bit|later today|in (\d+|an|a|half an) (hours?|minutes?|mins?)|\bat \d)", re.I)
 LATER = re.compile(r"\b(later|not now|tomorrow|skip|snooze)\b", re.I)
 DONE = re.compile(r"\b(done|finished|did it|completed|submitted|sent it)\b", re.I)
 NEXT = re.compile(r"\b(what'?s next|what next|next task|what should i do|what now)\b", re.I)
@@ -394,7 +437,11 @@ def handle(sarvam, said: str):
         return propose_line(next_up(load()))
     if YES.search(said):
         return "ACCEPT"  # app runs accept() in the background
+    if LATER_TODAY.search(said) and not YES.match(said):
+        return later_today(said)
     if LATER.search(said):
+        if next_up(load())["due_label"] == "today":
+            return later_today(said)  # never push a task due today to tomorrow
         return later()
     if DONE.search(said):
         n = next_up(load())

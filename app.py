@@ -113,6 +113,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             card = core.load_card()
+            if self.path == "/api/say":  # speak a line (e.g. a task coming back)
+                return self._json({"audio": core.speak(SARVAM, json.loads(self._body()).get("text", "")[:400])})
             if self.path == "/api/preview":  # live caption while you're still talking
                 return self._json({"text": core.transcribe(SARVAM, self._body())})
             if self.path in ("/api/talk", "/api/type"):
@@ -147,6 +149,8 @@ class Handler(BaseHTTPRequestHandler):
                     reply = "Let's do it. Give me a moment to set it up."
                 elif action == "later":
                     reply = tasks.later()
+                elif action == "later_today":
+                    reply = tasks.later_today()
                 elif action == "done":
                     reply = tasks.step_done()
                 else:
