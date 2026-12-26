@@ -235,7 +235,7 @@ def _steps(sarvam, t: dict) -> list:
               "Myelin cannot record audio or video, take screenshots, log in, open websites, upload or submit. "
               "'you' for anything needing a login, a website, a submit, a call, a payment, a decision or "
               "personal facts. Never invent facts. Return ONLY JSON: {\"steps\": [{\"text\": \"...\", \"who\": \"you|myelin\"}]}.")
-    user = f"Task: {t['detail']}\nDue: {t['due'] or 'none'}"
+    user = f"About the person:\n{_profile()}\n\nTask: {t['detail']}\nDue: {t['due'] or 'none'}"
     try:
         if t["private"]:
             out = json.loads(guard.local_model(system, user))  # private: planned on this Mac only
@@ -248,6 +248,13 @@ def _steps(sarvam, t: dict) -> list:
     return steps or [{"text": "Do it, then say 'done'", "who": "you", "done": False}]
 
 
+def _profile() -> str:
+    try:
+        return open(os.path.join(DATA, "profile.md")).read()
+    except OSError:
+        return ""
+
+
 def _do_myelin_steps(sarvam, t: dict, progress=lambda m: None) -> None:
     os.makedirs(WORK_DIR, exist_ok=True)
     for i, s in enumerate(t["steps"]):
@@ -256,7 +263,8 @@ def _do_myelin_steps(sarvam, t: dict, progress=lambda m: None) -> None:
         progress(f"Myelin is working on: {s['text']}")
         system = ("Do this step for the person. Use only the facts given; where a fact is missing, leave a clear "
                   "[fill in: ...] gap. Be concise and practical. Plain text or simple markdown.")
-        user = f"Task: {t['detail']}\nStep: {s['text']}"
+        notes = "; ".join(t.get("notes", []))
+        user = f"About the person:\n{_profile()}\n\nTask: {t['detail']}\nTheir notes: {notes or 'none'}\nStep: {s['text']}"
         try:
             text = guard.local_model("Return JSON {\"text\": \"...\"}. " + system, user) if t["private"] \
                 else core._chat(sarvam, system, _clean(user), 1200)
@@ -421,6 +429,89 @@ def evidence_from_email(emails: list) -> list:
     return ticked
 
 
+# ---------- breaks: you step away, Myelin works ----------
+
+def _minutes(text: str) -> int:
+    m = re.search(r"(\d+(?:\.\d+)?|an|a|one|two|three|half an)\s*(hours?|hrs?|minutes?|mins?)", text or "", re.I)
+    if not m:
+        return 60
+    words = {"an": 1, "a": 1, "one": 1, "two": 2, "three": 3, "half an": 0.5}
+    n = words.get(m.group(1).lower()) or float(m.group(1))
+    return int(n * 60 if m.group(2).lower().startswith("h") else n)
+
+
+def plan_break(minutes: int) -> dict:
+    """Decide what Myelin will do while you're away (only things it can really do)."""
+    state = load()
+    order = ranked(state)
+    work = [t for t in order if not t["private"]][:3]
+    until = datetime.now() + timedelta(minutes=minutes)
+    for t in order:  # tasks due today come back the moment you're back
+        if t["due"] == date.today().isoformat():
+            state["tasks"][t["id"]]["snooze_until"] = ""
+    state["away"] = {"since": datetime.now().isoformat(timespec="minutes"),
+                     "until": until.isoformat(timespec="minutes"),
+                     "plan": [t["id"] for t in work], "done": [], "status": "working"}
+    save(state)
+    return {"until": until, "work": work}
+
+
+def break_line(p: dict) -> str:
+    titles = [t["title"] for t in p["work"]]
+    todo = ("; ".join(titles[:-1]) + " and " + titles[-1]) if len(titles) > 1 else (titles[0] if titles else "")
+    return (f"Enjoy your break. Until {p['until'].strftime('%-I:%M %p')} I'll check your inbox every 15 minutes"
+            + (f" and prepare drafts and steps for {todo}" if todo else "")
+            + ". I won't submit or send anything. When you're back, say 'I'm back' and I'll read it out.")
+
+
+def work_during_break(sarvam, progress=lambda m: None) -> None:
+    state = load()
+    away = state.get("away") or {}
+    for tid in away.get("plan", []):
+        state = load()
+        t = state["tasks"].get(tid)
+        if not t or t["status"] != "open":
+            continue
+        progress(f"Working on: {t['title']}")
+        if not t.get("steps"):
+            t["steps"] = _steps(sarvam, t)
+        _do_myelin_steps(sarvam, t, progress)
+        state["away"]["done"].append(tid)
+        save(state)
+        import home
+        made = sum(1 for x in t["steps"] if x.get("output"))
+        home.log_handled(f"Prepared: {t['title']}", f"{made} draft{'s' if made != 1 else ''}, {sum(1 for x in t['steps'] if x['who'] == 'you')} steps for you")
+    state = load()
+    if state.get("away"):
+        state["away"]["status"] = "finished"
+        save(state)
+
+
+def welcome_back() -> str:
+    """Read out what happened while you were away, then what needs you."""
+    import inbox
+    state = load()
+    away = state.pop("away", None) or {}
+    save(state)
+    parts = []
+    prepared = [state["tasks"][i] for i in away.get("done", []) if i in state["tasks"]]
+    if prepared:
+        bits = []
+        for t in prepared:
+            drafts = sum(1 for x in t.get("steps", []) if x.get("output"))
+            bits.append(f"{t['title']}" + (f" ({drafts} draft{'s' if drafts != 1 else ''} ready)" if drafts else " (steps ready)"))
+        parts.append("While you were away I prepared: " + "; ".join(bits) + ".")
+    ib = inbox.latest()
+    if ib.get("checked_label"):
+        parts.append(f"Inbox, checked at {ib['checked_label']}: {len(ib.get('needs_you', []))} emails need you, "
+                     f"{ib.get('kept', 0)} private ones stayed on your Mac.")
+    n = next_up(load())
+    if n["task"]:
+        due = f", due {n['due_label']}" if n["due_label"] else ""
+        parts.append(f"First up: {n['task']['title']}{due}. Shall we start?")
+    return " ".join(parts) or "Welcome back. Nothing new while you were away."
+
+
 # ---------- understanding what you say ----------
 
 INTERPRET = (
@@ -433,6 +524,8 @@ INTERPRET = (
     "\"later\" (set the current task aside; set \"when\" to their words like 'in 2 hours', 'at 10 pm', 'tomorrow', or '' ), "
     "\"drop\" (they don't want to do a task at all; set \"task\" by number), "
     "\"switch\" (they want to work on another listed task now; set \"task\" by number), "
+    "\"away\" (they are taking a break or stepping away; set \"when\" to how long, e.g. '2 hours'), "
+    "\"back\" (they are back from a break), "
     "\"other_work\" (they want to do something not in the list first, e.g. keep building; set \"when\" if they said), "
     "\"note\" (they're giving information about the current task, e.g. 'I already recorded it'), "
     "\"question\" (anything else: answer it), "
@@ -478,6 +571,10 @@ def interpret(sarvam, said: str) -> str:
 
     if action == "start":
         return "ACCEPT"
+    if action == "away":
+        return "AWAY:" + str(_minutes(when or said))
+    if action == "back":
+        return welcome_back()
     if action == "step_done":
         return step_done()
     if action == "task_done":
@@ -525,6 +622,8 @@ NEXT = re.compile(r"\b(what'?s next|what next|next task|what should i do|what no
 def handle(sarvam, said: str):
     """Instant shortcuts for very short replies; anything else is understood by Sarvam in interpret()."""
     words = len(said.split())
+    if re.search(r"\b(i'?m|i am) back\b|^\s*back\b", said, re.I) and words <= 6:
+        return welcome_back()
     if words > 4:
         return None
     if NEXT.search(said):

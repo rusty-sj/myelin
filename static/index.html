@@ -156,6 +156,20 @@ function render(h) {
 let lastNext = null;
 function renderNext(n) {
   lastNext = n;
+  if (n.away) {
+    const a = n.away;
+    $("nextCard").innerHTML = `
+      <div class="label"><span>🌙 On a break</span><span class="due" style="color:var(--accent)">back around ${esc(a.until_label)}</span></div>
+      <h2>Enjoy your break. Myelin is working.</h2>
+      <ul class="steps">
+        <li class="${a.status === "finished" ? "done" : ""}"><span class="ic">${a.status === "finished" ? "✓" : "⏳"}</span><span>Checking your inbox every 15 minutes, privately</span></li>
+        ${a.plan_titles.map(p => { const d = a.done_titles.includes(p); return `<li class="${d ? "done" : ""}"><span class="ic">${d ? "✓" : "⏳"}</span><span>Preparing: ${esc(p)}</span></li>`; }).join("")}
+      </ul>
+      <div class="why">Nothing will be submitted or sent without you.</div>
+      <div class="actions"><button class="btn primary" onclick="post('/api/type',{text:'I am back'})">I'm back</button></div>`;
+    $("after").innerHTML = "";
+    return;
+  }
   const t = n.task;
   if (!t) { $("nextCard").innerHTML = `<div class="label">Next up</div><h2>Nothing needs you right now.</h2><div class="why">Go read, run, or play music.</div>`; $("after").textContent = ""; return; }
   const steps = t.steps || [];
@@ -177,7 +191,7 @@ function renderNext(n) {
     ${stepHtml}
     <div class="actions">${actions}</div>
     <div class="saywrap">
-      <input class="say" id="sayBox" placeholder="Talk or type anything: “let's first fix the UI”, “I already recorded it”…"
+      <input class="say" id="sayBox" placeholder="Talk or type anything: “I'm taking a 2-hour break”, “let's first fix the UI”…"
         onkeydown="if(event.key==='Enter'&&this.value.trim()){post('/api/type',{text:this.value.trim()});this.value='';}">
       <button class="inmic" id="inMic" title="Click to talk, click again to send" onclick="toggle()">🎙</button>
     </div>`;
@@ -196,6 +210,7 @@ async function loadNext(announce) {
           if (d.audio) new Audio("data:audio/mp3;base64," + d.audio).play(); } catch (e) {}
   }
 }
+setInterval(() => { if (lastNext && lastNext.away && !recording) loadNext(false); }, 20000);
 setInterval(() => { const b = $("sayBox"); if (!recording && !(b && b.value)) loadNext(true); }, 60000);
 window.taskAction = action => post("/api/task", { action });
 

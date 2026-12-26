@@ -44,6 +44,14 @@ def run_inbox_job(quiet: bool = False):
                 JOB.update(state="done", progress="", reply=f"I couldn't finish the inbox check: {str(e)[:150]}", audio="")
 
 
+def _locked(fn):
+    with LOCK:
+        try:
+            fn()
+        except Exception as e:
+            print("background work failed:", e, flush=True)
+
+
 def run_job(fn, label="Working…"):
     """Run slow work in the background; the page polls /api/job for progress and the answer."""
     if JOB["state"] == "running":
@@ -93,8 +101,14 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/home":
             return self._json(home.home())
         if self.path == "/api/next":
-            n = tasks.next_up(tasks.load())
-            return self._json(n | {"line": tasks.propose_line(n)})
+            st = tasks.load()
+            n = tasks.next_up(st)
+            away = st.get("away")
+            if away:
+                away = away | {"until_label": tasks.datetime.fromisoformat(away["until"]).strftime("%-I:%M %p"),
+                               "plan_titles": [st["tasks"][i]["title"] for i in away["plan"] if i in st["tasks"]],
+                               "done_titles": [st["tasks"][i]["title"] for i in away["done"] if i in st["tasks"]]}
+            return self._json(n | {"line": tasks.propose_line(n), "away": away})
         if self.path.startswith("/api/work/"):
             name = os.path.basename(self.path[len("/api/work/"):])
             path = os.path.join(tasks.WORK_DIR, name)
@@ -141,6 +155,10 @@ class Handler(BaseHTTPRequestHandler):
                         reply = "On it. Reading your inbox privately. The details will appear below."
                 else:
                     reply = tasks.interpret(SARVAM, said)
+                    if reply.startswith("AWAY:"):
+                        plan = tasks.plan_break(int(reply[5:]))
+                        reply = tasks.break_line(plan)
+                        threading.Thread(target=lambda: _locked(lambda: tasks.work_during_break(SARVAM)), daemon=True).start()
                     if reply == "ACCEPT":
                         run_job(lambda p: tasks.accept(SARVAM, p), "Starting the task…")
                         reply = "Let's do it. Give me a moment to set it up."
