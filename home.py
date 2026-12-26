@@ -78,13 +78,18 @@ def home() -> dict:
     }
 
 
-def check_inbox(sarvam, path: str = DEMO_INBOX) -> dict:
+def check_inbox(sarvam, path: str = DEMO_INBOX, progress=lambda msg: None) -> dict:
     """Privacy-guarded inbox check. Uses your real Gmail once connected, else the demo inbox."""
     import gmail_hands
     real = gmail_hands.connected()
+    progress("Fetching your recent email…")
     emails = gmail_hands.recent_emails() if real else json.load(open(path))
     vault = guard.Vault()
-    guarded = [guard.guard_email(e, vault) for e in emails]
+    guarded = []
+    for i, e in enumerate(emails, 1):
+        progress(f"Reading email {i} of {len(emails)} privately on your Mac…")
+        guarded.append(guard.guard_email(e, vault))
+    progress("Asking Sarvam what needs you (cleaned summaries only)…")
     to_send = [{k: g.get(k, "") for k in ("id", "category", "organization", "received", "subject", "summary")} for g in guarded if not g["kept_on_device"]]
     from datetime import datetime
     decide = (

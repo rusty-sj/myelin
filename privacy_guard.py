@@ -46,8 +46,10 @@ class Vault:
         return ph
 
     def reveal(self, text: str) -> str:
+        """Put real values back, even if the cloud model dropped the [brackets]."""
         for ph, v in self.real.items():
-            text = text.replace(ph, v)
+            bare = ph.strip("[]")
+            text = re.sub(rf"\[?{re.escape(bare)}\]?", lambda _m, v=v: v, text)
         return text
 
 

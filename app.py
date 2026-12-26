@@ -7,6 +7,7 @@ import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import re
+import threading
 
 import home
 import myelin_core as core
@@ -14,6 +15,19 @@ import myelin_core as core
 PORT = int(os.environ.get("MYELIN_PORT", "8765"))
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 SARVAM = core.client()
+
+
+JOB = {"state": "idle", "progress": "", "reply": "", "audio": ""}
+
+
+def run_inbox_job():
+    def progress(msg):
+        JOB["progress"] = msg
+    try:
+        reply = home.check_inbox(SARVAM, progress=progress)["reply"]
+        JOB.update(state="done", progress="", reply=reply, audio=core.speak(SARVAM, reply))
+    except Exception as e:
+        JOB.update(state="done", progress="", reply=f"I couldn't finish the inbox check: {str(e)[:150]}", audio="")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -38,6 +52,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(core.load_card())
         if self.path == "/api/home":
             return self._json(home.home())
+        if self.path == "/api/job":
+            out = dict(JOB)
+            if JOB["state"] == "done":
+                JOB.update(state="idle", reply="", audio="")
+                out["home"] = home.home()
+            return self._json(out)
         self._send(404, b"not found", "text/plain")
 
     def do_POST(self):
@@ -53,7 +73,10 @@ class Handler(BaseHTTPRequestHandler):
                 if not said:
                     return self._json({"error": "I didn't catch that. Try again?"}, 400)
                 if core.route(SARVAM, said) == "check_inbox":
-                    reply = home.check_inbox(SARVAM)["reply"]
+                    if JOB["state"] != "running":
+                        JOB.update(state="running", progress="Starting…", reply="", audio="")
+                        threading.Thread(target=run_inbox_job, daemon=True).start()
+                    reply = "On it. Reading your inbox privately, about a minute. You can step away."
                 else:
                     card, reply = core.take_turn(SARVAM, card, said)
                 reply_said = said

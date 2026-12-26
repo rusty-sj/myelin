@@ -131,7 +131,28 @@ async function post(path, body, isAudio) {
     if (data.reply) $("reply").textContent = data.reply;
     if (data.home) render(data.home); else if (data.needs_you) render(data);
     if (data.audio) new Audio("data:audio/mp3;base64," + data.audio).play();
+    pollJob();
   } finally { $("mic").classList.remove("busy"); }
+}
+
+// Background work: show progress, then speak the result when it's ready
+let polling = false;
+async function pollJob() {
+  if (polling) return; polling = true;
+  try {
+    while (true) {
+      const j = await (await fetch("/api/job")).json();
+      if (j.state === "running") { $("heard").textContent = "⏳ " + j.progress; }
+      else if (j.state === "done") {
+        $("heard").textContent = "✓ Done";
+        $("reply").textContent = j.reply;
+        if (j.home) render(j.home);
+        if (j.audio) new Audio("data:audio/mp3;base64," + j.audio).play();
+        break;
+      } else break;
+      await new Promise(r => setTimeout(r, 1500));
+    }
+  } finally { polling = false; }
 }
 
 window.done = n => post("/api/done", { n });
@@ -174,7 +195,7 @@ $("waitToggle").onclick = () => { const w = $("waiting"); const open = w.classLi
 $("stepAway").onclick = () => { const i = $("parkText"); i.style.display = "block"; i.focus(); };
 $("parkText").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.value.trim()) { post("/api/park", { text:e.target.value.trim() }); e.target.value = ""; e.target.style.display = "none"; } });
 
-fetch("/api/home").then(r => r.json()).then(render);
+fetch("/api/home").then(r => r.json()).then(render); pollJob();
 </script>
 </body>
 </html>
