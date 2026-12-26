@@ -231,31 +231,46 @@ async function pollJob() {
 
 $("box").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.value.trim()) { send(e.target.value.trim()); e.target.value = ""; } });
 
-// mic: click to start, click to send; your words appear live in the conversation
-let rec, chunks = [], previewTimer = null, previewBusy = false;
+// mic: click to start, click to send. Long talks are split into 25-second pieces
+// (Sarvam's live speech-to-text takes up to 30 s per clip), transcribed, and joined.
+let stream, rec, chunks = [], pieces = [], previewTimer = null, splitTimer = null, previewBusy = false;
+const transcribe = blob => fetch("/api/preview", { method:"POST", body:blob }).then(r => r.json()).then(d => d.text || "").catch(() => "");
+const heardSoFar = () => pieces.map(p => p.text || "").filter(Boolean).join(" ");
 async function preview() {
   if (!recording || previewBusy || !chunks.length) return;
   previewBusy = true;
   try {
-    const d = await (await fetch("/api/preview", { method:"POST", body:new Blob(chunks, { type:"audio/webm" }) })).json();
-    if (recording && d.text) { liveText = d.text + " …"; renderChat(); }
-  } catch (e) {} finally { previewBusy = false; }
+    const t = await transcribe(new Blob(chunks, { type:"audio/webm" }));
+    if (recording && t) { liveText = (heardSoFar() + " " + t).trim() + " …"; renderChat(); }
+  } finally { previewBusy = false; }
+}
+function startPiece() {
+  rec = new MediaRecorder(stream, { mimeType:"audio/webm" }); chunks = [];
+  const piece = { text:"", done:null }; pieces.push(piece);
+  const myChunks = chunks;
+  rec.ondataavailable = e => { if (e.data.size) myChunks.push(e.data); };
+  piece.done = new Promise(res => { rec.onstop = async () => { piece.text = await transcribe(new Blob(myChunks, { type:"audio/webm" })); res(); }; });
+  rec.start(500);
 }
 async function start() {
-  if (recording) return; recording = true;
-  const stream = await navigator.mediaDevices.getUserMedia({ audio:true });
-  rec = new MediaRecorder(stream, { mimeType:"audio/webm" }); chunks = [];
-  rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-  rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); post("/api/talk", new Blob(chunks, { type:"audio/webm" }), true); };
-  rec.start(500); previewTimer = setInterval(preview, 1500);
+  if (recording) return; recording = true; pieces = [];
+  stream = await navigator.mediaDevices.getUserMedia({ audio:true });
+  startPiece();
+  previewTimer = setInterval(preview, 1500);
+  splitTimer = setInterval(() => { if (recording) { rec.stop(); startPiece(); } }, 25000);
   $("mic").classList.add("rec"); $("mic").textContent = "■";
   $("box").placeholder = "Listening… click ■ to send"; liveText = "Listening…"; renderChat();
 }
-function stop() {
-  if (!recording) return; recording = false; clearInterval(previewTimer);
+async function stop() {
+  if (!recording) return; recording = false; clearInterval(previewTimer); clearInterval(splitTimer);
   if (rec && rec.state === "recording") rec.stop();
-  $("mic").classList.remove("rec"); $("mic").textContent = "🎙";
+  $("mic").classList.remove("rec"); $("mic").textContent = "🎙"; $("mic").classList.add("busy");
   $("box").placeholder = "Talk or type to Myelin…  e.g. “I'm taking a 2-hour break”";
+  await Promise.all(pieces.map(p => p.done));
+  stream.getTracks().forEach(t => t.stop());
+  const text = heardSoFar().trim();
+  $("mic").classList.remove("busy");
+  if (text) send(text); else { liveText = ""; renderChat(); }
 }
 $("mic").onclick = () => recording ? stop() : start();
 
