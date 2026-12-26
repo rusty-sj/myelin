@@ -46,6 +46,10 @@ def log_handled(text: str, detail: str = "") -> None:
     _write(HANDLED_PATH, items[-50:])
 
 
+def mark_undone(n: int) -> None:
+    _write(DONE_PATH, sorted(set(_read(DONE_PATH, [])) - {int(n)}))
+
+
 def mark_done(n: int) -> None:
     done = set(_read(DONE_PATH, []))
     done.add(int(n))
@@ -58,7 +62,11 @@ def home() -> dict:
     open_items = [t for t in triage if t["n"] not in done]
     needs = [t for t in open_items if t["pile"] == "needs_you"]
     waiting = [t for t in open_items if t["pile"] == "waiting"]
-    handled = list(reversed(_read(HANDLED_PATH, [])))[:5]
+    handled, seen = [], set()
+    for h in reversed(_read(HANDLED_PATH, [])):  # newest first, one line per kind of task
+        if h["text"] not in seen:
+            seen.add(h["text"]); handled.append(h)
+    handled = handled[:5]
     work = sorted(glob.glob(os.path.join(DATA, "work", "*.md")))
     if triage:
         handled.insert(0, {"text": f"Sorted {len(triage)} items from your list", "detail": "on this Mac"})
@@ -75,6 +83,7 @@ def home() -> dict:
         "privacy": privacy,
         "parked": card.get("parked", ""),
         "has_triage": bool(triage),
+        "inbox": __import__("inbox").latest(),
     }
 
 

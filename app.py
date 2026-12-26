@@ -8,6 +8,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import re
 import threading
+import time
+
+import gmail_hands
+import inbox
 
 import home
 import myelin_core as core
@@ -20,14 +24,30 @@ SARVAM = core.client()
 JOB = {"state": "idle", "progress": "", "reply": "", "audio": ""}
 
 
-def run_inbox_job():
+LOCK = threading.Lock()
+
+
+def run_inbox_job(quiet: bool = False):
     def progress(msg):
-        JOB["progress"] = msg
-    try:
-        reply = home.check_inbox(SARVAM, progress=progress)["reply"]
-        JOB.update(state="done", progress="", reply=reply, audio=core.speak(SARVAM, reply))
-    except Exception as e:
-        JOB.update(state="done", progress="", reply=f"I couldn't finish the inbox check: {str(e)[:150]}", audio="")
+        if not quiet:
+            JOB["progress"] = msg
+    with LOCK:
+        try:
+            result = inbox.check(SARVAM, progress=progress)
+            if not quiet:
+                JOB.update(state="done", progress="", reply=result["spoken"], audio=core.speak(SARVAM, result["spoken"]))
+        except Exception as e:
+            print("inbox check failed:", e, flush=True)
+            if not quiet:
+                JOB.update(state="done", progress="", reply=f"I couldn't finish the inbox check: {str(e)[:150]}", audio="")
+
+
+def background_checks():
+    """Check the inbox quietly every 15 minutes so answers are ready when asked."""
+    while True:
+        if gmail_hands.connected() and not inbox.is_fresh() and JOB["state"] != "running":
+            run_inbox_job(quiet=True)
+        time.sleep(60)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -73,15 +93,22 @@ class Handler(BaseHTTPRequestHandler):
                 if not said:
                     return self._json({"error": "I didn't catch that. Try again?"}, 400)
                 if core.route(SARVAM, said) == "check_inbox":
-                    if JOB["state"] != "running":
-                        JOB.update(state="running", progress="Starting…", reply="", audio="")
-                        threading.Thread(target=run_inbox_job, daemon=True).start()
-                    reply = "On it. Reading your inbox privately, about a minute. You can step away."
+                    if inbox.is_fresh():
+                        r = inbox.latest()
+                        reply = f"As of {r['checked_label']}: " + r["spoken"]
+                    else:
+                        if JOB["state"] != "running":
+                            JOB.update(state="running", progress="Starting…", reply="", audio="")
+                            threading.Thread(target=run_inbox_job, daemon=True).start()
+                        reply = "On it. Reading your inbox privately. The details will appear below."
                 else:
                     card, reply = core.take_turn(SARVAM, card, said)
                 reply_said = said
             elif self.path == "/api/done":
                 home.mark_done(json.loads(self._body()).get("n"))
+                return self._json(home.home())
+            elif self.path == "/api/undone":
+                home.mark_undone(json.loads(self._body()).get("n"))
                 return self._json(home.home())
             elif self.path == "/api/park":
                 note = json.loads(self._body()).get("text", "").strip()
@@ -108,4 +135,5 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     print(f"Myelin running at http://localhost:{PORT}")
+    threading.Thread(target=background_checks, daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

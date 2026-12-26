@@ -51,7 +51,7 @@ def _plain_body(payload: dict) -> str:
     return ""
 
 
-def recent_emails(query: str = "in:inbox newer_than:2d", limit: int = 15) -> list:
+def recent_emails(query: str = "in:inbox newer_than:3d", limit: int = 25) -> list:
     """Return [{id, from, subject, body}] for recent inbox mail. Read-only."""
     svc = build("gmail", "v1", credentials=_creds(), cache_discovery=False)
     ids = svc.users().messages().list(userId="me", q=query, maxResults=limit).execute().get("messages", [])
@@ -60,8 +60,9 @@ def recent_emails(query: str = "in:inbox newer_than:2d", limit: int = 15) -> lis
         msg = svc.users().messages().get(userId="me", id=m["id"], format="full").execute()
         headers = {h["name"].lower(): h["value"] for h in msg["payload"].get("headers", [])}
         body = _plain_body(msg["payload"]) or msg.get("snippet", "")
-        out.append({"id": i, "from": headers.get("from", ""), "subject": headers.get("subject", ""),
-                    "date": headers.get("date", ""), "body": body[:1500]})
+        out.append({"id": i, "gmail_id": m["id"], "thread_id": msg.get("threadId", ""),
+                    "labels": msg.get("labelIds", []), "from": headers.get("from", ""),
+                    "subject": headers.get("subject", ""), "date": headers.get("date", ""), "body": body[:2500]})
     return out
 
 

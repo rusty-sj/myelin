@@ -29,8 +29,10 @@
   .head { display:flex; justify-content:space-between; align-items:center; font-size:12px; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); border-bottom:1px solid var(--line); padding-bottom:6px; margin-bottom:8px; }
   .head button { font-size:12px; text-transform:none; letter-spacing:0; }
   .row { display:flex; gap:12px; align-items:flex-start; padding:8px 0; }
-  .row .tick { flex:none; width:20px; height:20px; margin-top:2px; border:1.5px solid #b9b2a4; border-radius:50%; background:#fff; cursor:pointer; padding:0; }
-  .row .tick:hover { border-color:var(--accent); background:var(--soft); }
+  .row .tick { flex:none; margin-top:1px; border:1px solid #cfc8ba; border-radius:999px; background:#fff; cursor:pointer; padding:2px 10px; font-size:12px; color:var(--muted); }
+  .row .tick:hover { border-color:var(--accent); color:var(--accent); background:var(--soft); }
+  #toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:var(--ink); color:#fff; padding:9px 16px; border-radius:10px; font-size:14px; display:none; }
+  #toast button { color:#9fd6c4; margin-left:10px; }
   .row .text { flex:1; }
   .row .why { color:var(--muted); font-size:13px; }
   .done-mark { color:var(--accent); flex:none; width:20px; text-align:center; }
@@ -38,6 +40,14 @@
   .folded { display:none; }
   button.link { background:none; border:none; color:var(--muted); cursor:pointer; font:inherit; padding:0; }
   button.link:hover { color:var(--ink); }
+  .mail { padding:10px 0; border-bottom:1px solid var(--line); }
+  .mail:last-child { border-bottom:none; }
+  .mail .t { font-weight:600; }
+  .mail .do { margin-top:2px; }
+  .mail .meta { color:var(--muted); font-size:13px; margin-top:2px; }
+  .mail .due { color:#b3412f; font-weight:600; }
+  .mail a, .fyi a { color:var(--accent); text-decoration:none; font-size:13px; }
+  .fyi { padding:4px 0; font-size:14px; }
   .privacy { margin-top:30px; padding-top:12px; border-top:1px solid var(--line); color:var(--muted); font-size:13px; }
   .more { margin-top:6px; }
   input.park { width:100%; margin-top:10px; font:inherit; font-size:14px; padding:9px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; display:none; }
@@ -59,8 +69,17 @@
     <div id="reply"></div>
   </div>
 
+  <section id="inboxSec" style="display:none">
+    <div class="head"><span id="inboxHead">From your inbox</span><span id="inboxTime"></span></div>
+    <div id="inboxNeeds"></div>
+    <div class="more"><button class="link" id="fyiToggle"></button></div>
+    <div id="fyi" class="folded"></div>
+    <div class="more"><button class="link" id="privToggle"></button></div>
+    <div id="priv" class="folded"></div>
+  </section>
+
   <section>
-    <div class="head"><span id="needsHead">Needs you</span></div>
+    <div class="head"><span id="needsHead">Needs you</span><span>from your master list</span></div>
     <div id="needs"></div>
     <div class="more"><button class="link" id="needsMore"></button></div>
   </section>
@@ -79,6 +98,7 @@
   <div style="margin-top:10px"><button class="link" id="stepAway">Stepping away? Park a note ▸</button></div>
   <input class="park" id="parkText" placeholder="One line: what will you check when you're back?">
 </main>
+<div id="toast"></div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -93,7 +113,7 @@ function render(h) {
   $("needsHead").textContent = `Needs you (${needs.length})`;
   const shown = showAllNeeds ? needs : needs.slice(0, SHOW);
   $("needs").innerHTML = shown.length ? shown.map(t =>
-    `<div class="row"><button class="tick" title="Done" onclick="done(${t.n})"></button>
+    `<div class="row"><button class="tick" title="Mark this as done. It moves off the list; you can undo." onclick="done(${t.n})">✓ Done</button>
       <div class="text">${esc(t.text)}${t.why ? `<div class="why">${esc(t.why)}</div>` : ""}</div></div>`).join("")
     : `<div class="empty">${h.has_triage ? "Nothing needs you right now. Go read. 📖" : "Myelin hasn't sorted your list yet."}</div>`;
   $("needsMore").textContent = needs.length > SHOW ? (showAllNeeds ? "show fewer" : `show ${needs.length - SHOW} more ▸`) : "";
@@ -107,6 +127,7 @@ function render(h) {
   $("waitHead").textContent = `Waiting on others (${waiting.length})`;
   $("waiting").innerHTML = waiting.map(t => `<div class="row"><span class="done-mark">·</span><div class="text">${esc(t.text)}</div></div>`).join("") || `<div class="empty">Nothing.</div>`;
 
+  renderInbox(h.inbox || {});
   const p = h.privacy || {sent:0, kept:0};
   $("privacy").textContent = `🔒 Today: ${p.sent} cleaned summaries sent to Sarvam · ${p.kept} private items kept on this Mac`;
 
@@ -118,6 +139,26 @@ function render(h) {
     $("prompt").textContent = "What's on your mind?";
     $("parked").style.display = "none";
   }
+}
+
+function renderInbox(ib) {
+  if (!ib.checked_label) { $("inboxSec").style.display = "none"; return; }
+  $("inboxSec").style.display = "block";
+  const needs = ib.needs_you || [], fyi = ib.fyi || [], priv = ib.private || [];
+  $("inboxHead").textContent = `From your inbox · ${needs.length} need you`;
+  $("inboxTime").textContent = `checked ${ib.checked_label}`;
+  const open = l => l ? ` · <a href="${esc(l)}" target="_blank">open in Gmail ↗</a>` : "";
+  $("inboxNeeds").innerHTML = needs.length ? needs.map(n => `
+    <div class="mail">
+      <div class="t">${esc(n.title)}</div>
+      <div class="do">→ ${esc(n.what_to_do)}${n.by_when ? ` <span class="due">by ${esc(n.by_when)}</span>` : ""}</div>
+      <div class="meta">${esc(n.why)}</div>
+      <div class="meta">From ${esc(n.from)}: “${esc(n.subject)}”${open(n.link)}</div>
+    </div>`).join("") : `<div class="empty">Nothing in your inbox needs you.</div>`;
+  $("fyiToggle").textContent = fyi.length ? `${fyi.length} can wait ▸` : "";
+  $("fyi").innerHTML = fyi.map(f => `<div class="fyi">· ${esc(f.line)} <span class="why">(${esc(f.from)})</span>${open(f.link)}</div>`).join("");
+  $("privToggle").textContent = priv.length ? `🔒 ${priv.length} private, kept on this Mac ▸` : "";
+  $("priv").innerHTML = priv.map(f => `<div class="fyi">· ${esc(f.subject)} <span class="why">(${esc(f.from)}: ${esc(f.reason)})</span>${open(f.link)}</div>`).join("");
 }
 
 async function post(path, body, isAudio) {
@@ -155,7 +196,17 @@ async function pollJob() {
   } finally { polling = false; }
 }
 
-window.done = n => post("/api/done", { n });
+window.done = async n => {
+  const res = await fetch("/api/done", { method:"POST", body:JSON.stringify({ n }) });
+  render(await res.json());
+  const t = $("toast"); t.style.display = "block";
+  t.innerHTML = `Marked done. <button class="link" onclick="undo(${n})">Undo</button>`;
+  clearTimeout(window._tt); window._tt = setTimeout(() => t.style.display = "none", 6000);
+};
+window.undo = async n => {
+  const res = await fetch("/api/undone", { method:"POST", body:JSON.stringify({ n }) });
+  render(await res.json()); $("toast").style.display = "none";
+};
 window.whereWasI = () => post("/api/where");
 
 // Hold to talk (mouse, touch, or space bar), with a live caption from Sarvam every ~1.5 s
@@ -190,6 +241,8 @@ const toggle = () => recording ? stop() : start();
 $("mic").addEventListener("click", toggle);
 document.addEventListener("keydown", e => { if (e.code === "Space" && !e.repeat && document.activeElement.tagName !== "INPUT") { e.preventDefault(); toggle(); } });
 
+$("fyiToggle").onclick = () => $("fyi").classList.toggle("folded");
+$("privToggle").onclick = () => $("priv").classList.toggle("folded");
 $("needsMore").onclick = () => { showAllNeeds = !showAllNeeds; render(lastHome); };
 $("waitToggle").onclick = () => { const w = $("waiting"); const open = w.classList.toggle("folded"); $("waitToggle").textContent = open ? "show ▸" : "hide ▾"; };
 $("stepAway").onclick = () => { const i = $("parkText"); i.style.display = "block"; i.focus(); };

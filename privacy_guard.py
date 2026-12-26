@@ -49,7 +49,7 @@ class Vault:
         """Put real values back, even if the cloud model dropped the [brackets]."""
         for ph, v in self.real.items():
             bare = ph.strip("[]")
-            text = re.sub(rf"\[?{re.escape(bare)}\]?", lambda _m, v=v: v, text)
+            text = re.sub(rf"\[?{re.escape(bare)}(?!\d)\]?", lambda _m, v=v: v, text)
         return text
 
 
