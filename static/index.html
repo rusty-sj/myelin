@@ -137,17 +137,32 @@ async function post(path, body, isAudio) {
 window.done = n => post("/api/done", { n });
 window.whereWasI = () => post("/api/where");
 
-// Hold to talk (mouse, touch, or space bar)
-let rec, chunks = [], recording = false;
+// Hold to talk (mouse, touch, or space bar), with a live caption from Sarvam every ~1.5 s
+let rec, chunks = [], recording = false, previewTimer = null, previewBusy = false;
+async function preview() {
+  if (!recording || previewBusy || !chunks.length) return;
+  previewBusy = true;
+  try {
+    const res = await fetch("/api/preview", { method:"POST", body:new Blob(chunks, { type:"audio/webm" }) });
+    const data = await res.json();
+    if (recording && data.text) $("heard").textContent = `“${data.text}…”`;
+  } catch (e) {} finally { previewBusy = false; }
+}
 async function start() {
   if (recording) return; recording = true;
   const stream = await navigator.mediaDevices.getUserMedia({ audio:true });
   rec = new MediaRecorder(stream, { mimeType:"audio/webm" }); chunks = [];
-  rec.ondataavailable = e => chunks.push(e.data);
+  rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
   rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); post("/api/talk", new Blob(chunks, { type:"audio/webm" }), true); };
-  rec.start(); $("mic").classList.add("rec"); $("heard").textContent = "Listening…"; $("reply").textContent = "";
+  rec.start(500);
+  previewTimer = setInterval(preview, 1500);
+  $("mic").classList.add("rec"); $("heard").textContent = "Listening…"; $("reply").textContent = "";
 }
-function stop() { if (!recording) return; recording = false; if (rec && rec.state === "recording") rec.stop(); $("mic").classList.remove("rec"); }
+function stop() {
+  if (!recording) return; recording = false; clearInterval(previewTimer);
+  if (rec && rec.state === "recording") rec.stop();
+  $("mic").classList.remove("rec");
+}
 $("mic").addEventListener("mousedown", start); $("mic").addEventListener("mouseup", stop); $("mic").addEventListener("mouseleave", stop);
 $("mic").addEventListener("touchstart", e => { e.preventDefault(); start(); }); $("mic").addEventListener("touchend", stop);
 document.addEventListener("keydown", e => { if (e.code === "Space" && document.activeElement.tagName !== "INPUT") { e.preventDefault(); start(); } });

@@ -43,6 +43,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             card = core.load_card()
+            if self.path == "/api/preview":  # live caption while you're still talking
+                return self._json({"text": core.transcribe(SARVAM, self._body())})
             if self.path in ("/api/talk", "/api/type"):
                 if self.path == "/api/talk":
                     said = core.transcribe(SARVAM, self._body())
