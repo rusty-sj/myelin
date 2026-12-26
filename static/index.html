@@ -83,7 +83,7 @@
 <main>
   <header>
     <h1>Myelin</h1>
-    <span class="date" id="today"></span>
+    <span class="date"><button class="link" id="muteBtn"></button> · <span id="today"></span></span>
   </header>
 
   <div class="hero">
@@ -153,7 +153,7 @@ function render(h) {
   }
 }
 
-let lastNext = null;
+let lastNext = null, lastAsideTitles = [], muted = localStorage.getItem("myelinMuted") === "1";
 function renderNext(n) {
   lastNext = n;
   if (n.away) {
@@ -204,7 +204,10 @@ async function loadNext(announce) {
   const prev = lastNext && lastNext.task ? lastNext.task.id : null;
   const n = await (await fetch("/api/next")).json();
   renderNext(n);
-  if (announce && n.task && prev && n.task.id !== prev) {
+  // Speak ONLY when a task you set aside ("park it for a bit") comes back. Never for re-sorting.
+  const wasAside = lastAsideTitles.includes(n.task ? n.task.title : "");
+  lastAsideTitles = (n.coming_back || []).map(c => c.title);
+  if (announce && n.task && prev && n.task.id !== prev && wasAside && !muted) {
     $("reply").textContent = n.line;
     try { const r = await fetch("/api/say", { method:"POST", body:JSON.stringify({ text:n.line }) }); const d = await r.json();
           if (d.audio) new Audio("data:audio/mp3;base64," + d.audio).play(); } catch (e) {}
@@ -325,6 +328,9 @@ $("waitToggle").onclick = () => { const w = $("waiting"); const open = w.classLi
 $("stepAway").onclick = () => { const i = $("parkText"); i.style.display = "block"; i.focus(); };
 $("parkText").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.value.trim()) { post("/api/park", { text:e.target.value.trim() }); e.target.value = ""; e.target.style.display = "none"; } });
 
+const paintMute = () => $("muteBtn").textContent = muted ? "🔕 reminders off" : "🔔 reminders on";
+$("muteBtn").onclick = () => { muted = !muted; localStorage.setItem("myelinMuted", muted ? "1" : "0"); paintMute(); };
+paintMute();
 fetch("/api/home").then(r => r.json()).then(render); pollJob();
 fetch("/api/next").then(r => r.json()).then(n => { renderNext(n); $("reply").textContent = n.line; });
 </script>

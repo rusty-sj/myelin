@@ -232,7 +232,8 @@ def ranked(state: dict) -> list:
 def _steps(sarvam, t: dict) -> list:
     import research
     can_search = research.available() and not t["private"]
-    system = ("Split this task into 2-5 concrete steps to finish it. For each step say who does it: "
+    system = ("Split this task into 2-5 concrete steps to finish it. Use AT MOST 2 'myelin' steps "
+              "(e.g. one research step, then one step that writes the result up); don't repeat work. For each step say who does it: "
               "'myelin' ONLY for writing text (a draft answer, a message, notes or a checklist) from what is already known"
               + (", or for web research (looking up public facts, deadlines, requirements, people, companies); "
                  "start research steps with the word 'Research'. " if can_search else ". ") +
@@ -272,20 +273,37 @@ def _do_myelin_steps(sarvam, t: dict, progress=lambda m: None) -> None:
         if not t["private"] and research.available() and re.match(r"\s*(research|look up|find|check|search)", s["text"], re.I):
             progress(f"Searching the web: {s['text'][:60]}…")
             try:
-                query = core._chat(sarvam, "Write one short web search query (under 12 words) for this step. Return only the query.",
-                                   _clean(f"Task: {t['title']}. Step: {s['text']}"), 60).strip().strip('"')
-                sources = research.gather(query)
+                qs = core._extract_json(core._chat(
+                    sarvam, "Write 1 to 3 short web search queries (under 10 words each), ONE PER separate thing "
+                            "to look up (e.g. one per conference or company), including the year if relevant. "
+                            "Disambiguate names using the person's field (software engineering, AI, data): e.g. "
+                            "'Current London' is Confluent's data streaming conference, so search 'Confluent Current London 2027 call for papers'. "
+                            f"Today is {date.today():%d %b %Y}. Return ONLY JSON: {{\"queries\": [\"...\"]}}.",
+                    _clean(f"The person: Staff software engineer (backend, payments, AI). Task: {t['detail']}. Step: {s['text']}"), 200)).get("queries", [])[:3]
+                blocks = []
+                for qi, q in enumerate(qs):
+                    progress(f"Searching the web: {q}")
+                    blocks.append(f"### Results for: {q}\n" + research.gather(q).replace("\n[", f"\n[{qi + 1}."))
+                sources = "\n\n".join(blocks)
                 system += (" Use ONLY the numbered web sources given. After every fact put its source link. "
                            "Mark a fact (confirmed) if two different sites agree, otherwise (one source). "
                            "End with 'Not confirmed:' listing what you could not verify. Prefer official sites and the newest dates.")
             except Exception as e:
                 sources = f"(web search failed: {e})"
         notes = "; ".join(t.get("notes", []))
-        user = f"About the person:\n{_profile()}\n\nTask: {t['detail']}\nTheir notes: {notes or 'none'}\nStep: {s['text']}" \
-            + (f"\n\nWeb results:\n{sources}" if sources else "")
+        earlier = ""
+        for prev in t["steps"][:i]:
+            if prev.get("output"):
+                try:
+                    earlier += open(os.path.join(WORK_DIR, prev["output"])).read()[:4000] + "\n"
+                except OSError:
+                    pass
+        user = f"About the person:\n{_profile()}\n\nTask: {t['detail']}\nTheir notes: {notes or 'none'}\nStep: {s['text']}"
         try:
             text = guard.local_model("Return JSON {\"text\": \"...\"}. " + system, user) if t["private"] \
-                else core._chat(sarvam, system, _clean(user), 1800)
+                else core._chat(sarvam, system, _clean(user)
+                                + (f"\n\nWhat Myelin already found in earlier steps (keep its links):\n{earlier}" if earlier else "")
+                                + (f"\n\nWeb sources:\n{sources}" if sources else ""), 1800)
             if t["private"]:
                 text = json.loads(text).get("text", "")
         except Exception as e:
