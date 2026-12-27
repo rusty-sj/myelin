@@ -22,7 +22,7 @@ DATA = os.environ.get("MYELIN_DATA", os.path.join(os.path.dirname(__file__), "da
 TASKS_PATH = os.path.join(DATA, "tasks.json")
 WORK_DIR = os.path.join(DATA, "work")
 
-GOALS = ("Goals, in order: 1) land a Staff-level job, fellowship or program, ideally abroad with visa "
+_GOALS_DEFAULT = ("Goals, in order: 1) land a Staff-level job, fellowship or program, ideally abroad with visa "
          "sponsorship; 2) finish the Sarvam hackathon project (Myelin) by 29 Dec; 3) keep money and admin in order; "
          "4) make room for learning, reading, music, running and socialising.")
 PRIVATE_RX = re.compile(r"\b(matrimon\w*|dating|match(es)?|therap\w*|doctor|health|insurance|tax|itr|pan|bank|"
@@ -60,6 +60,14 @@ def save(state: dict) -> None:
 
 
 # ---------- helpers ----------
+
+def _goals() -> str:
+    try:
+        text = open(os.path.join(DATA, "profile.md")).read()
+        return text.split("## Myelin")[0][:800]
+    except OSError:
+        return _GOALS_DEFAULT
+
 
 def _id(source: str, text: str) -> str:
     return hashlib.sha1(f"{source}:{text[:120]}".encode()).hexdigest()[:10]
@@ -105,7 +113,8 @@ def _when(iso: str) -> str:
 
 
 def _private(text: str) -> bool:
-    return bool(PRIVATE_RX.search(text) or guard.SENSITIVE_RULE.search(text))
+    """A task is private if it's about money, health, relationships or ID numbers (not just mentioning a passport)."""
+    return bool(PRIVATE_RX.search(text) or re.search(r"\b\d{6,}\b|\b(otp|password|account (no|number))\b", text, re.I))
 
 
 def _clean(text: str) -> str:
@@ -160,15 +169,15 @@ def rebuild(sarvam=None) -> dict:
             for k in ("status", "snooze_until", "steps", "priority", "merged_into", "done_note", "done_at"):
                 if k in old[tid]:
                     t[k] = old[tid][k]
-    for tid, t in old.items():  # tasks that left the sources but are finished stay as history
-        if tid not in fresh and t.get("status") == "done":
+    for tid, t in old.items():  # keep finished tasks as history, and anything you told Myelin yourself
+        if tid not in fresh and (t.get("status") == "done" or t.get("source") == "you said"):
             fresh[tid] = t
 
     # One Sarvam call: merge duplicates and set priority (private tasks never sent).
     shareable = [t for t in fresh.values() if t["status"] == "open" and not t["private"] and "priority" not in t]
     if shareable:
         sarvam = sarvam or core.client()
-        system = (GOALS + " You get the person's open tasks. Find tasks that are the same thing (duplicates), "
+        system = (_goals() + " You get the person's open tasks. Find tasks that are the same thing (duplicates), "
                   "and give each task a priority: 1 = directly moves goal 1 or 2 or has a near deadline, "
                   "2 = useful, 3 = can wait. Return ONLY JSON: {\"duplicates\": [[id, id, ...]], \"priority\": {id: 1|2|3}}.")
         items = [{"id": t["id"], "task": _clean(t["detail"])[:220], "due": t["due"]} for t in shareable]
@@ -219,6 +228,8 @@ def ranked(state: dict) -> list:
 
     def key(t):  # deadlines this week first, then this month, then the rest by priority
         due = t["due"] or "9999-12-31"
+        if t.get("decision") and due > week:
+            return (0, due, t.get("priority", 2))  # groundwork done: just a quick decision left
         if due <= week:
             return (0, due, t.get("priority", 2))
         if due <= month:
@@ -324,6 +335,7 @@ def _do_myelin_steps(sarvam, t: dict, progress=lambda m: None) -> None:
                 sources = "\n\n".join(blocks)
                 system += (" Use ONLY the numbered web sources given. After every fact put its source link. "
                            "Mark a fact (confirmed) if two different sites agree, otherwise (one source). "
+                           f"Today is {date.today():%d %b %Y}. Schedules, prices and dates from past years are NOT current: say they need re-checking. "
                            "End with 'Not confirmed:' listing what you could not verify. Prefer official sites and the newest dates. "
                            "Be specific and concrete: name real products, what each actually shows on screen, and give "
                            "clear recommendations with reasons. No generic advice or buzzwords.")
@@ -345,14 +357,76 @@ def _do_myelin_steps(sarvam, t: dict, progress=lambda m: None) -> None:
                                 + (f"\n\nWeb sources:\n{sources}" if sources else ""), 1800)
             if t["private"]:
                 text = json.loads(text).get("text", "")
-        except Exception as e:
-            text = f"(Myelin couldn't finish this step: {e})"
+        except Exception as e:  # retry: with fewer web results if Sarvam's content filter objected
+            text = ""
+            for trimmed in (sources[:len(sources) // 3], ""):
+                try:
+                    text = core._chat(sarvam, system, _clean(user) + (f"\n\nWeb sources:\n{trimmed}" if trimmed else
+                                      "\n\n(Web results could not be used for this step.)"), 1800) \
+                        if not t["private"] else json.loads(guard.local_model("Return JSON {\"text\": \"...\"}. " + system, user)).get("text", "")
+                    break
+                except Exception:
+                    continue
+            if not text:
+                print("step failed:", str(e)[-200:], flush=True)
+                text = "(Myelin couldn't finish this step. It will try again later.)"
+
         if not t["private"]:
             text = _check_links(text, sources + earlier + _profile(t["detail"]))
         path = os.path.join(WORK_DIR, f"{t['id']}_{i + 1}.md")
         with open(path, "w") as f:
             f.write(f"# {t['title']}\n\n## {s['text']}\n\n{text}\n")
         s.update(done=True, output=os.path.basename(path))
+
+
+def _decision(sarvam, t: dict) -> str:
+    """One line: the small decision or action left for the person, after Myelin's groundwork."""
+    done = ""
+    for x in t.get("steps", []):
+        if x.get("output"):
+            try:
+                done += open(os.path.join(WORK_DIR, x["output"])).read()[:2500] + "\n"
+            except OSError:
+                pass
+    yours = "; ".join(x["text"] for x in t.get("steps", []) if x["who"] == "you")
+    system = ("Myelin did the groundwork for a task the person kept putting off. In ONE sentence under 25 words, "
+              "say the small decision or action now left for them, concrete and specific (names, options, dates "
+              "from the groundwork). Only use dates that appear in the task or groundwork; never invent a date. "
+              "Talk to the person as 'you'. Start with a verb. Return JSON {\"decision\": \"...\"}.")
+    user = f"Task: {t['detail']}\nGroundwork:\n{done or 'none'}\nTheir remaining steps: {yours}"
+    try:
+        if t["private"]:
+            d = json.loads(guard.local_model(system, user)).get("decision", "")
+        else:
+            d = core._extract_json(core._chat(sarvam, system, _clean(user), 200)).get("decision", "")
+    except Exception:
+        return ""
+    known = f"{t['detail']} {done}".lower()
+    for m in list(DATE_RX.finditer(d)):  # a date Myelin can't back up is removed, never shown
+        if m.group(0).lower() not in known:
+            d = re.sub(r"\s*\b(by|before|on|until)?\s*" + re.escape(m.group(0)) + r"(st|nd|rd|th)?(,? \d{4})?", "", d)
+    return d.strip()
+
+
+def groundwork(sarvam, tid: str, progress=lambda m: None) -> None:
+    """Do everything Myelin can for one task, then name the decision left for you."""
+    state = load()
+    t = state["tasks"].get(tid)
+    if not t or t["status"] != "open":
+        return
+    progress(f"Working on: {t['title']}")
+    if not t.get("steps"):
+        t["steps"] = _steps(sarvam, t)
+        save(state)
+    _do_myelin_steps(sarvam, t, progress)
+    t["decision"] = _decision(sarvam, t)
+    t["groundwork_done"] = True
+    save(state)
+    import home
+    made = sum(1 for x in t["steps"] if x.get("output"))
+    first = next((x["output"] for x in reversed(t["steps"]) if x.get("output")), "")
+    home.log_handled(f"Groundwork done: {t['title']}", t["decision"] or f"{made} drafts ready",
+                     f"/api/work/{first}" if first else "")
 
 
 def next_up(state: dict) -> dict:
@@ -497,9 +571,14 @@ def evidence_from_email(emails: list) -> list:
         if not DONE_PROOF.search(text):
             continue
         sender = re.sub(r"<.*?>|\"", "", e.get("from", "")).lower()
-        words = set(re.findall(r"[a-z]{4,}", f"{sender} {e.get('subject', '')}".lower())) - {"thank", "thanks", "your", "application", "noreply", "careers", "jobs", "team"}
+        generic = {"thank", "thanks", "your", "application", "applying", "noreply", "careers", "jobs", "team", "engineer",
+                   "engineering", "role", "roles", "product", "software", "senior", "staff", "position", "talent",
+                   "hiring", "recruiting", "with", "from", "next", "step", "about"}
+        org = set(re.findall(r"[a-z]{4,}", sender.split("@")[-1].split(".")[0] + " " + sender)) - generic
         for t in ranked(state):
-            if words & set(re.findall(r"[a-z]{4,}", t["detail"].lower())):
+            if t.get("source") == "you said" and not re.search(r"\b(apply|applied|application|submit|register)", t["detail"], re.I):
+                continue  # only tick off tasks that are about applying/submitting somewhere
+            if org & set(re.findall(r"[a-z]{4,}", t["detail"].lower())):
                 ticked.append(finish(t["id"], f"proof: '{e.get('subject', '')[:60]}'"))
                 state = load()
                 break
@@ -521,12 +600,24 @@ def add_request(title: str, detail: str) -> str:
     """Something you asked Myelin to do: it goes first in the queue."""
     state = load()
     tid = _id("asked", title + datetime.now().isoformat(timespec="minutes"))
-    state["tasks"][tid] = {"id": tid, "source": "you asked", "title": title[:90], "detail": detail or title,
-                           "why": "You asked for this.", "due": date.today().isoformat(), "link": "",
+    state["tasks"][tid] = {"id": tid, "source": "you said", "title": title[:90], "detail": detail or title,
+                           "why": "", "due": due_date(detail or title, need_word=True), "link": "",
                            "myelin_can_help": True, "private": _private(detail or title), "status": "open",
                            "priority": 1, "asked": True}
     save(state)
     return tid
+
+
+def start_working(ids: list) -> None:
+    """Brain dump without a break: Myelin starts on the new tasks right away."""
+    state = load()
+    away = state.get("away")
+    if away and away.get("status") == "working":
+        away["plan"] += [i for i in ids if i not in away["plan"]]
+    else:
+        state["away"] = {"mode": "working", "since": datetime.now().isoformat(timespec="minutes"),
+                         "until": datetime.now().isoformat(timespec="minutes"), "plan": ids, "done": [], "status": "working"}
+    save(state)
 
 
 def plan_break(minutes: int, asked: list = None) -> dict:
@@ -540,7 +631,7 @@ def plan_break(minutes: int, asked: list = None) -> dict:
     for t in order:  # tasks due today come back the moment you're back
         if t["due"] == date.today().isoformat():
             state["tasks"][t["id"]]["snooze_until"] = ""
-    state["away"] = {"since": datetime.now().isoformat(timespec="minutes"),
+    state["away"] = {"mode": "break", "since": datetime.now().isoformat(timespec="minutes"),
                      "until": until.isoformat(timespec="minutes"),
                      "plan": [t["id"] for t in work], "done": [], "status": "working"}
     save(state)
@@ -555,24 +646,25 @@ def break_line(p: dict) -> str:
 
 
 def work_during_break(sarvam, progress=lambda m: None) -> None:
-    state = load()
-    away = state.get("away") or {}
-    for tid in away.get("plan", []):
+    while True:
         state = load()
+        away = state.get("away") or {}
+        todo = [i for i in away.get("plan", []) if i not in away.get("done", [])]
+        if not todo:
+            break
+        tid = todo[0]
         t = state["tasks"].get(tid)
-        if not t or t["status"] != "open":
+        if not t or t["status"] != "open" or t.get("groundwork_done"):
+            state["away"]["done"].append(tid)
+            save(state)
             continue
-        progress(f"Working on: {t['title']}")
-        if not t.get("steps"):
-            t["steps"] = _steps(sarvam, t)
-        _do_myelin_steps(sarvam, t, progress)
+        try:
+            groundwork(sarvam, tid, progress)
+        except Exception as e:
+            print("groundwork failed:", tid, e, flush=True)
+        state = load()
         state["away"]["done"].append(tid)
         save(state)
-        import home
-        made = sum(1 for x in t["steps"] if x.get("output"))
-        first = next((x["output"] for x in reversed(t["steps"]) if x.get("output")), "")
-        home.log_handled(f"Prepared: {t['title']}", f"{made} draft{'s' if made != 1 else ''} ready",
-                         f"/api/work/{first}" if first else "")
     state = load()
     if state.get("away"):
         state["away"]["status"] = "finished"
@@ -588,17 +680,17 @@ def welcome_back() -> str:
     parts = []
     prepared = [state["tasks"][i] for i in away.get("done", []) if i in state["tasks"]]
     if prepared:
-        bits = []
-        for t in prepared:
-            drafts = sum(1 for x in t.get("steps", []) if x.get("output"))
-            bits.append(f"{t['title']}" + (f" ({drafts} draft{'s' if drafts != 1 else ''} ready)" if drafts else " (steps ready)"))
-        parts.append("While you were away I prepared: " + "; ".join(bits) + ".")
+        parts.append(f"While you were away I did the groundwork for {len(prepared)} thing{'s' if len(prepared) != 1 else ''}.")
+        decisions = [t for t in prepared if t.get("decision")]
+        if decisions:
+            parts.append(f"{len(decisions)} need a quick decision from you. First: {decisions[0]['decision'].rstrip('.')}.")
     ib = inbox.latest()
     if ib.get("checked_label"):
-        parts.append(f"Inbox, checked at {ib['checked_label']}: {len(ib.get('needs_you', []))} emails need you, "
-                     f"{ib.get('kept', 0)} private ones stayed on your Mac.")
+        n_need = len(ib.get("needs_you", []))
+        parts.append(f"In your inbox, {n_need} email{'s' if n_need != 1 else ''} need{'s' if n_need == 1 else ''} you, "
+                     f"and {ib.get('kept', 0)} private one{'s' if ib.get('kept', 0) != 1 else ''} stayed on your Mac.")
     n = next_up(load())
-    if n["task"]:
+    if n["task"] and not prepared:
         due = f", due {n['due_label']}" if n["due_label"] else ""
         parts.append(f"First up: {n['task']['title']}{due}. Shall we start?")
     return " ".join(parts) or "Welcome back. Nothing new while you were away."
@@ -619,6 +711,8 @@ INTERPRET = (
     "\"away\" (they are taking a break or stepping away; set \"when\" to how long, e.g. '2 hours'; and set "
     "\"requests\" to EVERY piece of work they ask you to do meanwhile, each as {\"title\": short, \"detail\": full instructions in their words}), "
     "\"bye\" (they are just saying goodbye or thanks; nothing to do), "
+    "\"add\" (they list one or more things they need to do or keep putting off, without leaving; set \"requests\" "
+    "to each one as {\"title\": short, \"detail\": full in their words}), "
     "\"back\" (they are back from a break), "
     "\"other_work\" (they want to do something not in the list first, e.g. keep building; set \"when\" if they said), "
     "\"note\" (they're giving information about the current task, e.g. 'I already recorded it'), "
@@ -670,6 +764,9 @@ def interpret(sarvam, said: str) -> str:
         if away and away.get("status") == "working":
             return f"Enjoy! I'm on it until {datetime.fromisoformat(away['until']).strftime('%-I:%M %p')}."
         return reply or "Bye for now."
+    if action == "add" and out.get("requests"):
+        ids = [add_request(r.get("title", ""), r.get("detail", "")) for r in out["requests"] if r.get("title")]
+        return "ADD:" + ",".join(ids)
     if action == "away":
         away = state.get("away")
         if away and away.get("status") == "working" and not out.get("requests"):

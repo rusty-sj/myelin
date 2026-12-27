@@ -66,12 +66,19 @@ def _log(card: dict, who: str, text: str) -> None:
 
 
 def _chat(c: SarvamAI, system: str, user: str, max_tokens: int = 900) -> str:
-    r = c.chat.completions(
-        model=CHAT_MODEL,
-        messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-        max_tokens=max_tokens,
-    )
-    return (r.choices[0].message.content or "").strip()
+    import time
+    for attempt in range(3):  # retry brief network hiccups
+        try:
+            r = c.chat.completions(
+                model=CHAT_MODEL,
+                messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+                max_tokens=max_tokens,
+            )
+            return (r.choices[0].message.content or "").strip()
+        except Exception as e:
+            if attempt == 2 or getattr(e, "status_code", None) in (400, 401, 403):
+                raise
+            time.sleep(2 * (attempt + 1))
 
 
 def _extract_json(text: str) -> dict:

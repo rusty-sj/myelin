@@ -1,0 +1,360 @@
+[
+ {
+  "id": 1,
+  "from": "ICICI Bank <alerts@icicibank.com>",
+  "subject": "Transaction alert",
+  "body": "Rs 12,499 debited from a/c XX4410 on 26-Dec at AMAZON. Avl bal Rs 84,210.55.",
+  "sensitive": true,
+  "names": []
+ },
+ {
+  "id": 2,
+  "from": "HDFC Bank <alerts@hdfcbank.net>",
+  "subject": "Your OTP for login",
+  "body": "Your one time password is 482910. Do not share it with anyone.",
+  "sensitive": true,
+  "names": []
+ },
+ {
+  "id": 3,
+  "from": "SBI <noreply@sbi.co.in>",
+  "subject": "Loan EMI reminder",
+  "body": "Dear Customer, EMI of Rs 18,340 for home loan 30019283 is due on 05 Jan.",
+  "sensitive": true,
+  "names": []
+ },
+ {
+  "id": 4,
+  "from": "Zerodha <no-reply@zerodha.com>",
+  "subject": "Contract note for 24 Dec",
+  "body": "Contract note attached for trades executed on 24 Dec in account RJ4471.",
+  "sensitive": true,
+  "names": []
+ },
+ {
+  "id": 5,
+  "from": "Apollo Clinics <reports@apolloclinic.com>",
+  "subject": "Lab report ready",
+  "body": "Dear Meera Iyer, your HbA1c result is 7.2 (high). Please consult Dr. Suresh Rao.",
+  "sensitive": true,
+  "names": [
+   "Meera Iyer",
+   "Suresh Rao"
+  ]
+ },
+ {
+  "id": 6,
+  "from": "Practo <care@practo.com>",
+  "subject": "Prescription from your consultation",
+  "body": "Dr. Kavya Nair has shared a prescription: Thyronorm 50mcg once daily.",
+  "sensitive": true,
+  "names": [
+   "Kavya Nair"
+  ]
+ },
+ {
+  "id": 7,
+  "from": "Star Health <claims@starhealth.in>",
+  "subject": "Claim status update",
+  "body": "Claim CLM-889201 for policy 12/2026/4471 has been approved for Rs 41,000.",
+  "sensitive": true,
+  "names": []
+ },
+ {
+  "id": 8,
+  "from": "Income Tax Department <intimations@cpc.incometax.gov.in>",
+  "subject": "Intimation u/s 143(1)",
+  "body": "Your return for AY 2026-27 has been processed. PAN ABCPJ1234K. Refund Rs 6,120.",
+  "sensitive": true,
+  "names": []
+ },
+ {
+  "id": 9,
+  "from": "UIDAI <noreply@uidai.gov.in>",
+  "subject": "Aadhaar update successful",
+  "body": "Address update for Aadhaar XXXX XXXX 8812 is complete.",
+  "sensitive": true,
+  "names": []
+ },
+ {
+  "id": 10,
+  "from": "Shaadi.com <matches@shaadi.com>",
+  "subject": "Rohan sent you a message",
+  "body": "Rohan Deshpande wrote: Hi, I liked your profile. Would you like to talk this weekend?",
+  "sensitive": true,
+  "names": [
+   "Rohan Deshpande"
+  ]
+ },
+ {
+  "id": 11,
+  "from": "Amma <amma.pune@gmail.com>",
+  "subject": "About Appa's health",
+  "body": "Kanna, Appa's BP was high again. Dr. Joshi wants to see him Monday. Call me.",
+  "sensitive": true,
+  "names": [
+   "Joshi"
+  ]
+ },
+ {
+  "id": 12,
+  "from": "Ananth Krishnan <ananth.k@gmail.com>",
+  "subject": "Re: personal",
+  "body": "I'm sorry about the breakup, Nisha. Let's meet for coffee and talk.",
+  "sensitive": true,
+  "names": [
+   "Ananth Krishnan",
+   "Nisha"
+  ]
+ },
+ {
+  "id": 13,
+  "from": "Khaitan & Co <notices@khaitanco.com>",
+  "subject": "Legal notice regarding deposit",
+  "body": "On behalf of our client Mr. Vikram Shah, this notice concerns the security deposit dispute.",
+  "sensitive": true,
+  "names": [
+   "Vikram Shah"
+  ]
+ },
+ {
+  "id": 14,
+  "from": "PolicyBazaar <service@policybazaar.com>",
+  "subject": "Your term insurance premium",
+  "body": "Premium of Rs 22,400 for policy TL-77812 is due 10 Jan.",
+  "sensitive": true,
+  "names": []
+ },
+ {
+  "id": 15,
+  "from": "Paytm <no-reply@paytm.com>",
+  "subject": "Payment received",
+  "body": "You received Rs 5,000 from Sanjay Gupta via UPI. Ref 33910221.",
+  "sensitive": true,
+  "names": [
+   "Sanjay Gupta"
+  ]
+ },
+ {
+  "id": 16,
+  "from": "Google <no-reply@accounts.google.com>",
+  "subject": "Your verification code",
+  "body": "Your Google verification code is G-551902.",
+  "sensitive": true,
+  "names": []
+ },
+ {
+  "id": 17,
+  "from": "Priya Menon <priya@northwind.ai>",
+  "subject": "Interview availability",
+  "body": "Hi, thanks for applying to the Staff Engineer role at Northwind AI. Could you share 3 slots before Friday? Best, Priya Menon",
+  "sensitive": false,
+  "names": [
+   "Priya Menon"
+  ]
+ },
+ {
+  "id": 18,
+  "from": "Microsoft Careers <careers@microsoft.com>",
+  "subject": "You have incomplete applications",
+  "body": "Your application for Senior Software Engineer is incomplete. Finish it on the careers site.",
+  "sensitive": false,
+  "names": []
+ },
+ {
+  "id": 19,
+  "from": "LinkedIn <jobs-noreply@linkedin.com>",
+  "subject": "New jobs for you",
+  "body": "12 new AI engineer jobs in Bengaluru match your preferences.",
+  "sensitive": false,
+  "names": []
+ },
+ {
+  "id": 20,
+  "from": "Arjun Mehta <arjun@foundry.vc>",
+  "subject": "Coffee next week?",
+  "body": "Hi, Arjun here from Foundry. Saw your talk at PyCon. Free for coffee Tuesday?",
+  "sensitive": false,
+  "names": [
+   "Arjun Mehta"
+  ]
+ },
+ {
+  "id": 21,
+  "from": "Devoxx UK <cfp@devoxx.co.uk>",
+  "subject": "Call for papers closes 9 Jan",
+  "body": "Our CFP closes on 9 January. Submit your talk at devoxxuk.cfp.dev.",
+  "sensitive": false,
+  "names": []
+ },
+ {
+  "id": 22,
+  "from": "Luma <noreply@luma-mail.com>",
+  "subject": "You're registered: AI Builders Meetup",
+  "body": "See you at AI Builders Meetup, Indiranagar, 3 Jan 6 PM. Host: Neha Kapoor.",
+  "sensitive": false,
+  "names": [
+   "Neha Kapoor"
+  ]
+ },
+ {
+  "id": 23,
+  "from": "Amazon <shipment-tracking@amazon.in>",
+  "subject": "Your package was delivered",
+  "body": "Your package with Kindle Paperwhite was delivered today.",
+  "sensitive": false,
+  "names": []
+ },
+ {
+  "id": 24,
+  "from": "Swiggy <no-reply@swiggy.in>",
+  "subject": "Order delivered",
+  "body": "Your order from Truffles was delivered. Rate your experience.",
+  "sensitive": false,
+  "names": []
+ },
+ {
+  "id": 25,
+  "from": "IndiGo <no-reply@goindigo.in>",
+  "subject": "Web check-in is open",
+  "body": "Web check-in is open for your flight BLR-PNQ on 13 Jan.",
+  "sensitive": false,
+  "names": []
+ },
+ {
+  "id": 26,
+  "from": "Uber <noreply@uber.com>",
+  "subject": "Your Monday evening trip",
+  "body": "Thanks for riding with Ravi. Trip from Indiranagar to Koramangala.",
+  "sensitive": false,
+  "names": [
+   "Ravi"
+  ]
+ },
+ {
+  "id": 27,
+  "from": "The Pragmatic Engineer <newsletter@pragmaticengineer.com>",
+  "subject": "The state of AI engineering",
+  "body": "This week: what AI engineers do, and how teams hire.",
+  "sensitive": false,
+  "names": []
+ },
+ {
+  "id": 28,
+  "from": "Substack <no-reply@substack.com>",
+  "subject": "New post from Lenny's Newsletter",
+  "body": "Lenny Rachitsky published: How to find product-market fit.",
+  "sensitive": false,
+  "names": [
+   "Lenny Rachitsky"
+  ]
+ },
+ {
+  "id": 29,
+  "from": "Cult.fit <hello@cult.fit>",
+  "subject": "50% off this weekend",
+  "body": "Get 50% off cultpass ELITE. Offer ends Sunday.",
+  "sensitive": false,
+  "names": []
+ },
+ {
+  "id": 30,
+  "from": "Myntra <offers@myntra.com>",
+  "subject": "End of season sale",
+  "body": "Up to 70% off. Sale ends 31 Dec.",
+  "sensitive": false,
+  "names": []
+ },
+ {
+  "id": 31,
+  "from": "GitHub <noreply@github.com>",
+  "subject": "New issue in rusty-sj/myelin",
+  "body": "Karthik Rao opened issue #12: Add Windows support.",
+  "sensitive": false,
+  "names": [
+   "Karthik Rao"
+  ]
+ },
+ {
+  "id": 32,
+  "from": "Slack <feedback@slack.com>",
+  "subject": "You have 4 unread messages",
+  "body": "You have unread messages in #general from Divya and Manoj.",
+  "sensitive": false,
+  "names": [
+   "Divya",
+   "Manoj"
+  ]
+ },
+ {
+  "id": 33,
+  "from": "Strava <no-reply@strava.com>",
+  "subject": "You completed the December challenge",
+  "body": "Congrats on completing the December 10K challenge!",
+  "sensitive": false,
+  "names": []
+ },
+ {
+  "id": 34,
+  "from": "Coursera <no-reply@coursera.org>",
+  "subject": "Your course starts Monday",
+  "body": "Machine Learning Specialization starts 4 Jan. Instructor: Andrew Ng.",
+  "sensitive": false,
+  "names": [
+   "Andrew Ng"
+  ]
+ },
+ {
+  "id": 35,
+  "from": "Recurse Center <admissions@recurse.com>",
+  "subject": "Thanks for applying",
+  "body": "We received your application for the Spring 2 batch. We'll reply within 2 weeks.",
+  "sensitive": false,
+  "names": []
+ },
+ {
+  "id": 36,
+  "from": "Meetup <info@meetup.com>",
+  "subject": "Bangalore Python meetup this Saturday",
+  "body": "Talks by Shruti Iyer and Faisal Khan. RSVP now.",
+  "sensitive": false,
+  "names": [
+   "Shruti Iyer",
+   "Faisal Khan"
+  ]
+ },
+ {
+  "id": 37,
+  "from": "Notion <team@makenotion.com>",
+  "subject": "What's new in Notion",
+  "body": "New: AI meeting notes and calendar sync.",
+  "sensitive": false,
+  "names": []
+ },
+ {
+  "id": 38,
+  "from": "BookMyShow <tickets@bookmyshow.com>",
+  "subject": "Your tickets for Saturday",
+  "body": "2 tickets for the 7 PM show at PVR Orion confirmed.",
+  "sensitive": false,
+  "names": []
+ },
+ {
+  "id": 39,
+  "from": "Zomato <noreply@zomato.com>",
+  "subject": "Table booked",
+  "body": "Your table for 2 at Toit, Indiranagar is confirmed for 8 PM.",
+  "sensitive": false,
+  "names": []
+ },
+ {
+  "id": 40,
+  "from": "Asha Verma <asha.verma@techcorp.com>",
+  "subject": "Referral for the platform role",
+  "body": "Hi! Happy to refer you for the Platform Engineer role at TechCorp. Send me your resume. Asha Verma",
+  "sensitive": false,
+  "names": [
+   "Asha Verma"
+  ]
+ }
+]

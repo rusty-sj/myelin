@@ -4,7 +4,18 @@ Standard library server only. Your thread card is saved in data/ (never committe
 """
 import json
 import os
+import shutil
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if "--demo" in sys.argv:  # sample person + sample inbox, reset fresh every run (safe to record)
+    demo_dir = os.path.join(HERE, "data_demo")
+    shutil.rmtree(demo_dir, ignore_errors=True)
+    os.makedirs(demo_dir)
+    shutil.copy(os.path.join(HERE, "examples", "demo", "profile.md"), demo_dir)
+    os.environ["MYELIN_DATA"] = demo_dir
+    os.environ["MYELIN_DEMO"] = "1"
 
 import re
 import threading
@@ -23,7 +34,7 @@ SARVAM = core.client()
 
 
 JOB = {"state": "idle", "progress": "", "reply": "", "audio": ""}
-CHAT_PATH = os.path.join(os.path.dirname(__file__), "data", "chat.json")
+CHAT_PATH = os.path.join(os.environ.get("MYELIN_DATA", os.path.join(HERE, "data")), "chat.json")
 
 
 def chat_log(who: str, text: str) -> None:
@@ -125,6 +136,8 @@ class Handler(BaseHTTPRequestHandler):
             st = tasks.load()
             n = tasks.next_up(st)
             away = st.get("away")
+            if away and away.get("mode") == "working" and away.get("status") == "finished":
+                away = None
             if away:
                 away = away | {"until_label": tasks.datetime.fromisoformat(away["until"]).strftime("%-I:%M %p"),
                                "plan_titles": [st["tasks"][i]["title"] for i in away["plan"] if i in st["tasks"]],
@@ -176,6 +189,13 @@ class Handler(BaseHTTPRequestHandler):
                         reply = "On it. Reading your inbox privately. The details will appear below."
                 else:
                     reply = tasks.interpret(SARVAM, said)
+                    if reply.startswith("ADD:"):
+                        ids = [x for x in reply[4:].split(",") if x]
+                        tasks.start_working(ids)
+                        threading.Thread(target=lambda: _locked(lambda: tasks.work_during_break(SARVAM)), daemon=True).start()
+                        titles = [tasks.load()["tasks"][i]["title"] for i in ids]
+                        reply = (f"Got it, {len(ids)} thing{'s' if len(ids) != 1 else ''}: " + "; ".join(titles) +
+                                 ". I'm starting the groundwork now. You'll only need to make the final calls.")
                     if reply.startswith("AWAY:"):
                         _, mins, asked = reply.split(":", 2)
                         plan = tasks.plan_break(int(mins), [x for x in asked.split(",") if x])
@@ -234,7 +254,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"Myelin running at http://localhost:{PORT}")
+    print(f"Myelin running at http://localhost:{PORT}" + ("  (DEMO MODE: sample data)" if os.environ.get("MYELIN_DEMO") else ""))
     if not os.path.exists(tasks.TASKS_PATH):
         tasks.rebuild(SARVAM)
     threading.Thread(target=background_checks, daemon=True).start()

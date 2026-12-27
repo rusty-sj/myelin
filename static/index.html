@@ -36,6 +36,8 @@
   .btn { border:none; border-radius:10px; padding:8px 15px; font:inherit; font-size:15px; cursor:pointer; }
   .btn.primary { background:var(--ink); color:#fff; }
   .btn.ghost { background:none; border:1px solid var(--line); color:var(--muted); }
+  .decision { margin-top:12px; background:var(--soft); border-radius:12px; padding:10px 14px; font-size:15px; }
+  .decision .dl { font-size:11px; letter-spacing:1px; text-transform:uppercase; color:var(--accent); margin-bottom:2px; }
   .then { color:var(--muted); font-size:14px; margin:10px 4px 0; }
 
   section { margin-top:28px; }
@@ -98,7 +100,7 @@
 </main>
 
 <div class="bar"><div class="in">
-  <input id="box" placeholder="Talk or type to Myelin…  e.g. “I'm taking a 2-hour break”" autocomplete="off">
+  <input id="box" placeholder="Tell Myelin what you keep putting off…" autocomplete="off">
   <button id="mic" title="Click to talk, click again to send">🎙</button>
   <div class="hint">Click 🎙 to talk, click again to send · or type and press Enter</div>
 </div></div>
@@ -113,7 +115,7 @@ let lastAside = [], muted = localStorage.getItem("myelinMuted") === "1";
 function renderCard(n) {
   lastNext = n;
   const t = n.task;
-  if (n.away) {
+  if (n.away && n.away.mode !== "working") {
     $("needsLabel").textContent = "🌙 On a break";
     $("dueLabel").innerHTML = `<span class="due" style="color:var(--accent)">back around ${esc(n.away.until_label)}</span>`;
     $("card").innerHTML = `<h2>Enjoy your break.</h2><div class="why">Myelin is working below. Nothing will be submitted or sent without you.</div>
@@ -135,8 +137,10 @@ function renderCard(n) {
   const actions = steps.length
     ? `<button class="btn primary" onclick="taskAction('done')">✓ Done with this step</button><button class="btn ghost" onclick="taskAction('later_today')">Not now</button>`
     : `<button class="btn primary" onclick="taskAction('accept')">Let's do it</button><button class="btn ghost" onclick="taskAction('later_today')">Not now</button>`;
+  const decision = t.decision ? `<div class="decision"><div class="dl">Groundwork done · your 5-minute decision</div>${esc(t.decision)}</div>` : "";
   $("card").innerHTML = `<h2>${esc(t.title)}</h2>
     ${t.why ? `<div class="why">${esc(t.why)}</div>` : ""}
+    ${decision}
     <div class="src">From ${esc(t.source)}${t.link ? ` · <a href="${esc(t.link)}" target="_blank">open ↗</a>` : ""}${t.private ? " · 🔒 private, stays on this Mac" : ""}</div>
     ${list}<div class="actions">${actions}</div>`;
   const back = (n.coming_back || []).map(c => `⏰ ${esc(c.title)} comes back at ${esc(c.at)}`);
@@ -153,7 +157,7 @@ function renderActivity() {
   const a = lastNext && lastNext.away;
   if (a) for (const p of a.plan_titles) {
     const done = a.done_titles.includes(p);
-    rows.push(`<div class="act"><span class="ic ${done ? "" : "spin"}">${done ? "✓" : "⏳"}</span><span>${done ? "Prepared" : "Preparing"}: ${esc(p)}</span></div>`);
+    if (!done) rows.push(`<div class="act"><span class="ic spin">⏳</span><span>Doing the groundwork: ${esc(p)}</span></div>`);
   }
   const h = lastHome || {};
   const ib = h.inbox || {};
@@ -177,7 +181,7 @@ async function renderChat() {
   const items = await (await fetch("/api/chat")).json();
   const html = items.slice(-12).map(m => `<div class="msg ${m.who}"><div class="b">${esc(m.text)}</div></div>`).join("");
   const live = liveText ? `<div class="msg you live"><div class="b">${esc(liveText)}</div></div>` : "";
-  $("chat").innerHTML = (html + live) || `<div class="empty">Say anything: what's next, I'm taking a break, check my email, I already did that…</div>`;
+  $("chat").innerHTML = (html + live) || `<div class="empty">Start by telling Myelin everything you keep putting off, in one go. Then say “I'm taking a break”.</div>`;
 }
 
 // ---------- refresh ----------
@@ -265,7 +269,7 @@ async function stop() {
   if (!recording) return; recording = false; clearInterval(previewTimer); clearInterval(splitTimer);
   if (rec && rec.state === "recording") rec.stop();
   $("mic").classList.remove("rec"); $("mic").textContent = "🎙"; $("mic").classList.add("busy");
-  $("box").placeholder = "Talk or type to Myelin…  e.g. “I'm taking a 2-hour break”";
+  $("box").placeholder = "Tell Myelin what you keep putting off…";
   await Promise.all(pieces.map(p => p.done));
   stream.getTracks().forEach(t => t.stop());
   const text = heardSoFar().trim();

@@ -26,7 +26,7 @@ import privacy_guard as guard
 DATA = os.environ.get("MYELIN_DATA", os.path.join(os.path.dirname(__file__), "data"))
 CACHE_PATH = os.path.join(DATA, "mail_cache.json")
 RESULT_PATH = os.path.join(DATA, "inbox.json")
-DEMO_INBOX = os.path.join(os.path.dirname(__file__), "examples", "inbox.json")
+DEMO_INBOX = os.path.join(os.path.dirname(__file__), "examples", "demo", "inbox.json")
 FRESH_SECONDS = 15 * 60
 
 READ_SYSTEM = guard.LOCAL_SYSTEM.split("organization:")[0] + (
@@ -135,6 +135,48 @@ def _read_locally(e: dict) -> dict:
     return info
 
 
+def prepare(emails: list, cache: dict, progress=lambda m: None):
+    """Decide what may leave the Mac: (outgoing cleaned notes, private emails kept here, local lookup, vault)."""
+    vault = guard.Vault()
+    outgoing, private, by_id = [], [], {}
+    for e in emails:
+        info = cache[e.get("gmail_id", f"demo{e['id']}")]
+        link = f"https://mail.google.com/mail/#all/{e['thread_id']}" if e.get("thread_id") else ""
+        local = {"id": e["id"], "from": _sender(e["from"]), "subject": e["subject"], "link": link}
+        by_id[e["id"]] = local
+        if info.get("sensitive"):
+            private.append({**local, "reason": info.get("reason", "private")})
+            continue
+        org = str(info.get("organization") or "")
+        note = {"id": e["id"], "organization": org, "received": _age(e),
+                "subject": e["subject"], "summary": info.get("summary", ""),
+                "action": info.get("action", "") if info.get("action_needed") else "",
+                "deadline": info.get("deadline", "")}
+        for name in sorted(info.get("names") or [], key=lambda n: -len(str(n))):
+            if not isinstance(name, str) or len(name) < 2 or name.lower() in org.lower() or "PERSON_" in name:
+                continue
+            ph = vault.hide("PERSON", name)
+            # hide the full name, then each part on its own ("Lenny's newsletter")
+            for part in [name] + [w for w in name.split() if len(w) >= 3]:
+                for k in ("subject", "summary", "action"):
+                    note[k] = re.sub(rf"\b{re.escape(part)}\b", ph, note[k])
+        for k in ("subject", "summary", "action"):
+            note[k] = guard.apply_rules(note[k], vault)
+        outgoing.append(note)
+
+    # One last name check across everything that will leave the Mac.
+    if outgoing:
+        progress("Double-checking for names before anything leaves your Mac…")
+        texts = [f"{n['subject']} || {n['summary']} || {n['action']}" for n in outgoing]
+        scrubbed = guard._scrub_names(["\n".join(texts)], "", vault)[0].split("\n")
+        if len(scrubbed) == len(outgoing):
+            for n, line in zip(outgoing, scrubbed):
+                parts = line.split(" || ")
+                if len(parts) == 3:
+                    n["subject"], n["summary"], n["action"] = parts
+    return outgoing, private, by_id, vault
+
+
 def check(sarvam=None, progress=lambda msg: None) -> dict:
     """Run a full check. Returns the saved result."""
     real = gmail_hands.connected()
@@ -152,40 +194,7 @@ def check(sarvam=None, progress=lambda msg: None) -> dict:
     if not new and prev and time.time() - prev.get("checked_at", 0) < 60 * 60:
         return prev  # nothing new: no need to ask Sarvam again
 
-    vault = guard.Vault()
-    outgoing, private, by_id = [], [], {}
-    for e in emails:
-        info = cache[e.get("gmail_id", f"demo{e['id']}")]
-        link = f"https://mail.google.com/mail/#all/{e['thread_id']}" if e.get("thread_id") else ""
-        local = {"id": e["id"], "from": _sender(e["from"]), "subject": e["subject"], "link": link}
-        by_id[e["id"]] = local
-        if info.get("sensitive"):
-            private.append({**local, "reason": info.get("reason", "private")})
-            continue
-        org = str(info.get("organization") or "")
-        note = {"id": e["id"], "organization": org, "received": _age(e),
-                "subject": e["subject"], "summary": info.get("summary", ""),
-                "action": info.get("action", "") if info.get("action_needed") else "",
-                "deadline": info.get("deadline", "")}
-        for name in info.get("names") or []:
-            if isinstance(name, str) and len(name) > 1 and name.lower() not in org.lower():
-                for k in ("subject", "summary", "action"):
-                    note[k] = note[k].replace(name, vault.hide("PERSON", name))
-        for k in ("subject", "summary", "action"):
-            note[k] = guard.apply_rules(note[k], vault)
-        outgoing.append(note)
-
-    # One last name check across everything that will leave the Mac.
-    if outgoing:
-        progress("Double-checking for names before anything leaves your Mac…")
-        texts = [f"{n['subject']} || {n['summary']} || {n['action']}" for n in outgoing]
-        scrubbed = guard._scrub_names(["\n".join(texts)], "", vault)[0].split("\n")
-        if len(scrubbed) == len(outgoing):
-            for n, line in zip(outgoing, scrubbed):
-                parts = line.split(" || ")
-                if len(parts) == 3:
-                    n["subject"], n["summary"], n["action"] = parts
-
+    outgoing, private, by_id, vault = prepare(emails, cache, progress)
     progress("Asking Sarvam what needs you (cleaned notes only)…")
     sarvam = sarvam or core.client()
     now = datetime.now().strftime("%a %d %b %Y, %H:%M")
@@ -204,7 +213,7 @@ def check(sarvam=None, progress=lambda msg: None) -> dict:
     for item in out.get("fyi", []):
         src = by_id.get(item.get("id"), {})
         fyi.append({"line": _tidy(vault.reveal(str(item.get("line", "")))), "from": src.get("from", ""), "link": src.get("link", "")})
-    spoken = (f"{len(needs)} emails need you. The first: {needs[0]['title']}." if needs else "") if any(
+    spoken = (f"{len(needs)} email{'s' if len(needs) != 1 else ''} need{'s' if len(needs) == 1 else ''} you. The first: {needs[0]['title']}." if needs else "") if any(
         x["line"].startswith("(passed)") for x in fyi) else _tidy(vault.reveal(out.get("spoken", ""))) or (
         f"{len(needs)} emails need you." if needs else "Nothing in your inbox needs you right now.")
 

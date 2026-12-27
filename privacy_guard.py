@@ -98,7 +98,9 @@ LOCAL_SYSTEM = (
 SENSITIVE_RULE = re.compile(
     r"\b(otp|one[- ]time (pass)?code|verification code|password|statement|account (no|number)|"
     r"balance|transaction|debited|credited|emi|loan|policy (no|number)|claim|diagnos|lab (report|result)|"
-    r"prescription|aadhaar|pan card|passport|itr|tax return)\b", re.I)
+    r"prescription|aadhaar|pan card|passport|itr|tax return|"
+    r"shaadi|jeevansathi|bharatmatrimony|matrimony|bumble|tinder|hinge|aisle|liked your profile|sent you a message|"
+    r"breakup|divorce)\b", re.I)
 
 
 def guard_email(email: dict, vault: Vault) -> dict:
@@ -142,6 +144,8 @@ def _scrub_names(texts: list, org: str, vault: Vault) -> list:
     except Exception:
         found = []
     for name in found:
+        if isinstance(name, str) and "PERSON_" in name:
+            continue  # already hidden
         if isinstance(name, str) and len(name) > 1 and name.lower() not in org.lower():
             texts = [re.sub(rf"\b{re.escape(name)}\b", vault.hide("PERSON", name), t) for t in texts]
     return texts

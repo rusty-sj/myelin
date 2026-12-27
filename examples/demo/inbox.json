@@ -1,0 +1,22 @@
+[
+ {"id": 1, "from": "Priya Menon <priya@northwind.ai>", "subject": "Northwind AI - next step for the AI Product Engineer role",
+  "body": "Hi Ananya, thanks for applying to the AI Product Engineer role at Northwind AI. We'd like to schedule a 30-minute intro call. Could you share 3 time slots that work for you this week, before Friday 1 Jan? Best, Priya Menon, Talent team"},
+ {"id": 2, "from": "HDFC Bank <alerts@hdfcbank.net>", "subject": "Your credit card statement is ready",
+  "body": "Dear Customer, your statement for card ending 4421 is ready. Total due Rs 48,210.00. Minimum due Rs 2,410.00. Payment due date 05 Jan 2027."},
+ {"id": 3, "from": "Passport Seva <noreply@passportindia.gov.in>", "subject": "Reminder: your passport expires in 6 months",
+  "body": "Dear applicant, the passport registered with this account (file no. BNG1234567) expires on 30 Jun 2027. Many countries require 6 months validity. Apply for re-issue at passportindia.gov.in."},
+ {"id": 4, "from": "Apollo Clinics <reports@apolloclinic.com>", "subject": "Your lab results are available",
+  "body": "Dear Ananya, your thyroid panel results from 22 Dec are available. TSH 5.8 (high). Please consult your doctor. Login to view the full report."},
+ {"id": 5, "from": "Ramesh Kumar <ramesh.landlord@gmail.com>", "subject": "Rent agreement renewal",
+  "body": "Hi Ananya, the rent agreement ends on 31 Jan. I'd like to renew with a 7% increase to Rs 32,100. Please let me know by 10 Jan if you will continue. Regards, Ramesh"},
+ {"id": 6, "from": "Cult.fit <hello@cult.fit>", "subject": "50% off cultpass ELITE - ends Sunday",
+  "body": "New year, new you. Get 50% off cultpass ELITE annual membership. Offer ends Sunday."},
+ {"id": 7, "from": "Amma <amma.pune@gmail.com>", "subject": "When are you coming home?",
+  "body": "Kanna, Appa is asking if you will come for Sankranti on 14 Jan. Let us know so we can plan. Also, did you see the doctor about your tiredness?"},
+ {"id": 8, "from": "IndiGo <no-reply@goindigo.in>", "subject": "Fares to Pune from Rs 2,899 this January",
+  "body": "Fly Bengaluru to Pune this January from Rs 2,899. Book now on goindigo.in."},
+ {"id": 9, "from": "The Pragmatic Engineer <newsletter@pragmaticengineer.com>", "subject": "The state of AI product engineering, 2027",
+  "body": "This week: what AI product engineers actually do, salaries, and how teams hire."},
+ {"id": 10, "from": "Swiggy <no-reply@swiggy.in>", "subject": "Your order is on its way",
+  "body": "Your order from Truffles is on its way and will arrive in 25 minutes."}
+]

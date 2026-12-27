@@ -22,6 +22,8 @@ TOKEN = os.path.join(HOME, "gmail_token.json")
 
 
 def connected() -> bool:
+    if os.environ.get("MYELIN_DEMO"):
+        return False  # demo mode never touches a real inbox
     return os.path.exists(TOKEN)
 
 
