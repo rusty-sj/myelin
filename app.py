@@ -99,7 +99,7 @@ def run_job(fn, label="Working…"):
 def background_checks():
     """Check the inbox quietly every 15 minutes so answers are ready when asked."""
     while True:
-        if gmail_hands.connected() and not inbox.is_fresh() and JOB["state"] != "running":
+        if (gmail_hands.connected() or os.environ.get("MYELIN_DEMO")) and not inbox.is_fresh() and JOB["state"] != "running":
             run_inbox_job(quiet=True)
         time.sleep(60)
 
