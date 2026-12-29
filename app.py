@@ -61,8 +61,9 @@ def run_inbox_job(quiet: bool = False):
             result = inbox.check(SARVAM, progress=progress)
             tasks.rebuild(SARVAM)
             if not quiet:
-                chat_log("myelin", result["spoken"])
-                JOB.update(state="done", progress="", reply=result["spoken"], audio=core.speak(SARVAM, result["spoken"]))
+                spoken = core.localize(SARVAM, result["spoken"])
+                chat_log("myelin", spoken)
+                JOB.update(state="done", progress="", reply=spoken, audio=core.speak(SARVAM, spoken))
         except Exception as e:
             print("inbox check failed:", e, flush=True)
             if not quiet:
@@ -90,6 +91,7 @@ def run_job(fn, label="Working…"):
             except Exception as e:
                 print("job failed:", e, flush=True)
                 reply = f"Something went wrong: {str(e)[:150]}"
+            reply = core.localize(SARVAM, reply)
             chat_log("myelin", reply)
             JOB.update(state="done", progress="", reply=reply, audio=core.speak(SARVAM, reply))
     threading.Thread(target=work, daemon=True).start()
@@ -165,7 +167,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             card = core.load_card()
             if self.path == "/api/say":  # speak a line (e.g. a task coming back)
-                return self._json({"audio": core.speak(SARVAM, json.loads(self._body()).get("text", "")[:400])})
+                return self._json({"audio": core.speak(SARVAM, core.localize(SARVAM, json.loads(self._body()).get("text", "")[:400]))})
             if self.path == "/api/preview":  # live caption while you're still talking
                 return self._json({"text": core.transcribe(SARVAM, self._body())})
             if self.path in ("/api/talk", "/api/type"):
@@ -175,6 +177,9 @@ class Handler(BaseHTTPRequestHandler):
                     said = json.loads(self._body()).get("text", "").strip()
                 if not said:
                     return self._json({"error": "I didn't catch that. Try again?"}, 400)
+                if self.path == "/api/type":
+                    core.detect_typed(SARVAM, said)
+                shown, said = said, core.to_english(SARVAM, said)  # you see your words; Myelin works in English
                 task_reply = tasks.handle(SARVAM, said)
                 if task_reply == "ACCEPT":
                     run_job(lambda p: tasks.accept(SARVAM, p), "Starting the task…")
@@ -207,7 +212,7 @@ class Handler(BaseHTTPRequestHandler):
                     if reply == "ACCEPT":
                         run_job(lambda p: tasks.accept(SARVAM, p), "Starting the task…")
                         reply = "Let's do it. Give me a moment to set it up."
-                reply_said = said
+                reply_said = shown
             elif self.path == "/api/task":
                 action = json.loads(self._body()).get("action")
                 if action == "accept":
@@ -243,6 +248,7 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/api/task":
                 chat_log("you", {"accept": "Let's do it", "later": "Not now", "later_today": "Not now",
                                  "done": "Done with this step"}.get(action, action))
+            reply = core.localize(SARVAM, reply)
             chat_log("myelin", reply)
             self._json({"card": card, "reply": reply, "said": locals().get("reply_said", ""),
                         "home": home.home(), "audio": core.speak(SARVAM, reply)})

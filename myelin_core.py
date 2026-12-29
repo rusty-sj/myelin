@@ -88,16 +88,63 @@ def _extract_json(text: str) -> dict:
     return json.loads(m.group(0))
 
 
+# The language you last spoke or typed in. Myelin answers in it; research and drafts stay in English.
+SPOKEN = {"bn-IN", "en-IN", "gu-IN", "hi-IN", "kn-IN", "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"}
+LANG = {"code": "en-IN"}
+
+
+def _set_lang(code: str) -> None:
+    LANG["code"] = code if code in SPOKEN else "en-IN"
+
+
 def transcribe(c: SarvamAI, audio: bytes, filename: str = "speech.webm") -> str:
-    r = c.speech_to_text.transcribe(file=(filename, audio), model="saaras:v3", language_code="en-IN")
+    """Speech to text in any of 11 Indian languages; Saaras detects which one."""
+    r = c.speech_to_text.transcribe(file=(filename, audio), model="saaras:v3", language_code="unknown")
+    if (r.transcript or "").strip():
+        _set_lang(r.language_code or "en-IN")
     return (r.transcript or "").strip()
 
 
+def detect_typed(c: SarvamAI, text: str) -> None:
+    """Typed text: English unless it's written in another script (or clearly another language)."""
+    if not re.search(r"[^\x00-\x7F\u2018-\u201d\u2026\u20b9]", text):
+        return _set_lang("en-IN")
+    try:
+        _set_lang(c.text.identify_language(input=text[:1000]).language_code or "en-IN")
+    except Exception:
+        pass
+
+
+def to_english(c: SarvamAI, text: str) -> str:
+    """What you said, in English, so tasks and research work the same in every language."""
+    if LANG["code"] == "en-IN" or not text:
+        return text
+    try:
+        if len(text) <= 900:  # Mayura keeps "I need to / want to", so tasks stay tasks
+            return c.text.translate(input=text, source_language_code=LANG["code"], target_language_code="en-IN",
+                                    model="mayura:v1", mode="formal").translated_text or text
+        return c.text.translate(input=text[:1900], source_language_code=LANG["code"],
+                                target_language_code="en-IN", model="sarvam-translate:v1").translated_text or text
+    except Exception:
+        return text
+
+
+def localize(c: SarvamAI, text: str) -> str:
+    """Myelin's reply, in the language you're speaking."""
+    if LANG["code"] == "en-IN" or not text:
+        return text
+    try:
+        return c.text.translate(input=text[:1900], source_language_code="en-IN",
+                                target_language_code=LANG["code"], model="sarvam-translate:v1").translated_text or text
+    except Exception:
+        return text
+
+
 def speak(c: SarvamAI, text: str) -> str:
-    """Return base64 MP3 of the text."""
+    """Return base64 MP3 of the text, in the current language."""
     r = c.text_to_speech.convert(
-        text=text[:2400], language_code="en-IN", model="bulbul:v3",
-        speaker="priya", output_audio_codec="mp3", pace=1.25,
+        text=text[:2400], language_code=LANG["code"], model="bulbul:v3",
+        speaker="priya", output_audio_codec="mp3", pace=1.25 if LANG["code"] == "en-IN" else 1.1,
     )
     return "".join(r.audios)
 

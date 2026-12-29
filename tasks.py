@@ -655,6 +655,9 @@ def plan_break(minutes: int, asked: list = None) -> dict:
 def break_line(p: dict) -> str:
     titles = [t["title"] for t in p["work"]]
     todo = ("; ".join(titles[:-1]) + "; and " + titles[-1]) if len(titles) > 1 else (titles[0] if titles else "")
+    if not todo:
+        return (f"Enjoy your break. The groundwork is ready for when you're back. Until {p['until'].strftime('%-I:%M %p')} "
+                "I'll keep an eye on your inbox. Nothing gets submitted or sent without you.")
     return (f"Enjoy your break. Until {p['until'].strftime('%-I:%M %p')} I'll work on: {todo}. "
             "I'll also keep an eye on your inbox. Nothing gets submitted or sent without you.")
 
@@ -733,7 +736,10 @@ INTERPRET = (
     "\"question\" (anything else: answer it), "
     "\"reply\": one or two short, warm sentences to say back, "
     "\"task\": number or null, \"when\": string}.\n"
-    "Never invent facts. If they mention a deadline, respect it."
+    "Never invent facts. If they mention a deadline, respect it. "
+    "Any 'I need to / I have to / I want to / I keep putting off <something>' that is NOT already in the tasks list "
+    "is \"add\", even one thing, even while other tasks are in progress: never ask how to help with it, just add it. "
+    "\"other_work\" is only for work they will do themselves that you can't help with."
 )
 
 
@@ -783,7 +789,7 @@ def interpret(sarvam, said: str) -> str:
         return "ADD:" + ",".join(ids)
     if action == "away":
         away = state.get("away")
-        if away and away.get("status") == "working" and not out.get("requests"):
+        if away and away.get("status") == "working" and not out.get("requests") and away.get("until", "") > now_iso:
             return f"You're all set. I'm on it until {datetime.fromisoformat(away['until']).strftime('%-I:%M %p')}."
         ids = [add_request(r.get("title", ""), r.get("detail", "")) for r in (out.get("requests") or []) if r.get("title")]
         return "AWAY:" + str(_minutes(when or said)) + ":" + ",".join(ids)
