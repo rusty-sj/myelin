@@ -124,6 +124,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, f.read(), "text/html; charset=utf-8")
         if self.path == "/api/card":
             return self._json(core.load_card())
+        if self.path == "/logo.svg":
+            with open(os.path.join(STATIC, "logo.svg"), "rb") as f:
+                return self._send(200, f.read(), "image/svg+xml")
         if self.path == "/api/chat":
             try:
                 with open(CHAT_PATH) as f:

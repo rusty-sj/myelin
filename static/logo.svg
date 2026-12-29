@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Myelin">
+  <!-- a nerve fibre (the line) wrapped in myelin segments: focus that thickens with practice -->
+  <rect width="64" height="64" rx="14" fill="#1f1e1c"/>
+  <line x1="6" y1="32" x2="58" y2="32" stroke="#9fd6c4" stroke-width="2.5" stroke-linecap="round"/>
+  <rect x="11" y="24" width="12" height="16" rx="8" fill="#2f6f5e" stroke="#9fd6c4" stroke-width="2"/>
+  <rect x="26" y="22" width="12" height="20" rx="8" fill="#2f6f5e" stroke="#9fd6c4" stroke-width="2"/>
+  <rect x="41" y="20" width="12" height="24" rx="8" fill="#2f6f5e" stroke="#9fd6c4" stroke-width="2"/>
+</svg>
