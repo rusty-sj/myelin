@@ -130,9 +130,26 @@ def to_english(c: SarvamAI, text: str) -> str:
 
 
 def localize(c: SarvamAI, text: str) -> str:
-    """Myelin's reply, in the language you're speaking."""
+    """Myelin's reply, in the language you're speaking, in the friendly informal 'you' (Marathi तू, Hindi तुम)."""
     if LANG["code"] == "en-IN" or not text:
         return text
+    name = {"mr-IN": "Marathi", "hi-IN": "Hindi", "bn-IN": "Bengali", "gu-IN": "Gujarati", "kn-IN": "Kannada",
+            "ml-IN": "Malayalam", "od-IN": "Odia", "pa-IN": "Punjabi", "ta-IN": "Tamil", "te-IN": "Telugu"}[LANG["code"]]
+    informal = {"mr-IN": " Use तू / तुला / तुझा / तुझं and matching verb forms (e.g. 'तू सांग', 'तुला हवं असेल तर'), "
+                         "never तुम्ही or तुम्हाला.",
+                "hi-IN": " Use तुम / तुम्हें / तुम्हारा, never आप."}.get(LANG["code"], "")
+    try:
+        out = _chat(c, f"Translate the assistant's message into natural, spoken {name}, the way a close friend talks: "
+                       f"warm, simple, everyday words, informal second person.{informal} "
+                       "The speaker (Myelin) is a woman: use feminine first-person forms (Marathi 'मी करते / करेन', Hindi 'मैं करूँगी'). "
+                       "For the listener, avoid gendered verb forms: use imperatives or present tense ('तू म्हण', 'बोल दो'). "
+                       "Keep names of people, companies, places, apps and times as they are; common English words people "
+                       "actually say (email, inbox, slot, app) can stay in English. Keep the meaning exactly. "
+                       "Output ONLY the translation.", text[:1900], 700)
+        if out:
+            return out
+    except Exception:
+        pass
     try:
         return c.text.translate(input=text[:1900], source_language_code="en-IN",
                                 target_language_code=LANG["code"], model="sarvam-translate:v1").translated_text or text

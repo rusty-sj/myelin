@@ -20,6 +20,7 @@ if "--demo" in sys.argv:  # sample person + sample inbox, reset fresh every run 
 import re
 import threading
 import time
+from datetime import datetime
 
 import gmail_hands
 import inbox
@@ -61,13 +62,28 @@ def run_inbox_job(quiet: bool = False):
             result = inbox.check(SARVAM, progress=progress)
             tasks.rebuild(SARVAM)
             if not quiet:
-                spoken = core.localize(SARVAM, result["spoken"])
+                spoken = core.localize(SARVAM, inbox_line(result))
                 chat_log("myelin", spoken)
                 JOB.update(state="done", progress="", reply=spoken, audio=core.speak(SARVAM, spoken))
         except Exception as e:
             print("inbox check failed:", e, flush=True)
             if not quiet:
                 JOB.update(state="done", progress="", reply=f"I couldn't finish the inbox check: {str(e)[:150]}", audio="")
+
+
+def inbox_line(r: dict) -> str:
+    """Full sentences (they translate well): what needs you, what stayed private, and the offer to do the groundwork."""
+    needs, kept = r.get("needs_you", []), r.get("kept", 0)
+    when = datetime.fromtimestamp(r.get("checked_at", time.time())).strftime("%-I:%M %p")
+    if not needs:
+        line = f"I checked your inbox at {when}. Nothing needs you right now."
+    else:
+        titles = "; ".join(n["title"] for n in needs[:3])
+        line = (f"I checked your inbox at {when}. {len(needs)} email{'s need' if len(needs) != 1 else ' needs'} you: {titles}. "
+                "Say \"let's do it\" and I'll prepare the reply. I'll ask your permission before anything is sent.")
+    if kept:
+        line += f" {kept} private email{'s' if kept != 1 else ''} stayed on this Mac."
+    return line
 
 
 def _locked(fn):
@@ -189,7 +205,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif core.route(SARVAM, said) == "check_inbox":
                     if inbox.is_fresh():
                         r = inbox.latest()
-                        reply = f"As of {r['checked_label']}: " + r["spoken"]
+                        reply = inbox_line(r)
                     else:
                         if JOB["state"] != "running":
                             JOB.update(state="running", progress="Starting…", reply="", audio="")
