@@ -164,12 +164,18 @@ TOOLS = [{
 
 def route(c: SarvamAI, said: str) -> str:
     """Let Sarvam's model decide whether the request needs a tool. Returns a tool name or ''."""
-    if re.search(r"\b(g-?mail|inbox|e-?mails?|mails?)\b", said, re.I):
+    mail = r"(g-?mail|inbox|e-?mails?|mails?)"
+    if re.search(rf"\b(check|read|scan|look at|go through|anything (new )?in|what'?s in)\b.{{0,25}}\b{mail}\b", said, re.I) \
+            or re.fullmatch(rf"\W*(my |the )?{mail}\W*", said, re.I):
         return "check_inbox"
+    if len(said.split()) > 25:  # a brain dump of tasks, not a request to read email
+        return ""
     try:
         r = c.chat.completions(
             model=CHAT_MODEL,
-            messages=[{"role": "system", "content": "Decide if the user's request needs a tool. Call one only if it clearly does."},
+            messages=[{"role": "system", "content": "Decide if the user's request needs a tool. Call check_inbox ONLY if the "
+                       "user asks you to check or read their email. A list of tasks they're putting off (even 'reply to X') "
+                       "is NOT a request to check email: call no tool."},
                       {"role": "user", "content": said}],
             tools=TOOLS, max_tokens=200,
         )

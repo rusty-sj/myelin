@@ -142,7 +142,7 @@ function renderCard(n) {
   $("card").innerHTML = `<h2>${esc(t.title)}</h2>
     ${t.why ? `<div class="why">${esc(t.why)}</div>` : ""}
     ${decision}
-    <div class="src">From ${esc(t.source)}${t.link ? ` · <a href="${esc(t.link)}" target="_blank">open ↗</a>` : ""}${t.private ? " · 🔒 private, stays on this Mac" : ""}</div>
+    <div class="src">${t.source === "you said" ? "You asked for this" : esc(t.source.charAt(0).toUpperCase() + t.source.slice(1))}${t.link ? ` · <a href="${esc(t.link)}" target="_blank">open ↗</a>` : ""}${t.private ? " · 🔒 private, stays on this Mac" : ""}</div>
     ${list}<div class="actions">${actions}</div>`;
   const back = (n.coming_back || []).map(c => `⏰ ${esc(c.title)} comes back at ${esc(c.at)}`);
   const then = n.after.length ? ["then: " + n.after.map(a => esc(a.title) + (a.due ? ` (${esc(a.due)})` : "")).join(" · ")] : [];
@@ -164,7 +164,7 @@ function renderActivity() {
   const ib = h.inbox || {};
   if (ib.checked_label) {
     const need = (ib.needs_you || []).length;
-    rows.push(`<div class="act"><span class="ic">✓</span><span>Checked your inbox <span class="d">(${esc(ib.checked_label)})</span>: ${need} need you · ${ib.kept || 0} private kept on this Mac
+    rows.push(`<div class="act"><span class="ic">✓</span><span>Checked your inbox <span class="d">(${esc(ib.checked_label)})</span>: ${need} need${need==1?'s':''} you · ${ib.kept || 0} private kept on this Mac
       <br><span class="d">${(ib.needs_you || []).slice(0, 3).map(x => esc(x.title)).join(" · ")}</span></span></div>`);
   }
   for (const x of (h.handled || [])) {

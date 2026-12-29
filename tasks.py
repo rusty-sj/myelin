@@ -312,7 +312,13 @@ def _do_myelin_steps(sarvam, t: dict, progress=lambda m: None) -> None:
         progress(f"Myelin is working on: {s['text']}")
         system = ("Do this step for the person. Use the facts given (about the person, the task, earlier steps and sources) "
                   "and fill in as much as you can from them, finished and ready to use. Only where a fact is truly not given, "
-                  "leave a clear [fill in: ...] gap. Never invent facts. Be concise and practical. Plain text or simple markdown.")
+                  "leave a clear [fill in: ...] gap. Never invent facts. Be concise and practical. Plain text or simple markdown. "
+                  "Use the person's background only where the task needs it (their name, city, dates). Never mention their job, "
+                  "goals, workload or feelings in a message to someone else: write what a sensible adult would actually send. "
+                  "Stay on the task's exact places and people: drop facts about other regions, festivals or customs. "
+                  "No preamble like 'Here is the completed task'. A message to a landlord, company or official is short and factual: "
+                  "state the point and the ask, with no personal circumstances. "
+                  f"Today is {date.today():%d %b %Y}: any event the person mentions is the next one after today, never a past year.")
         import research
         sources = ""
         if not t["private"] and research.available() and re.match(r"\s*(research|look up|find|check|search)", s["text"], re.I):
@@ -323,7 +329,9 @@ def _do_myelin_steps(sarvam, t: dict, progress=lambda m: None) -> None:
                             "to look up (e.g. one per conference or company), including the year if relevant. "
                             "Disambiguate names using the person's field (software engineering, AI, data): e.g. "
                             "'Current London' is Confluent's data streaming conference, so search 'Confluent Current London 2027 call for papers'. "
-                            f"Today is {date.today():%d %b %Y}. Return ONLY JSON: {{\"queries\": [\"...\"]}}.",
+                            f"Today is {date.today():%d %b %Y}. An event, festival or deadline the person mentions is the NEXT one after today "
+                            f"(e.g. a mid-January festival is in {date.today().year + (1 if date.today().month >= 2 else 0)}). "
+                            f"Return ONLY JSON: {{\"queries\": [\"...\"]}}.",
                     _clean(f"Context: {_profile(t['detail'] + ' ' + s['text'])[:900]}\nTask: {t['detail']}. Step: {s['text']}"), 200)).get("queries", [])[:5 if t.get("asked") else 3]
                 blocks = []
                 for qi, q in enumerate(qs):
@@ -336,6 +344,8 @@ def _do_myelin_steps(sarvam, t: dict, progress=lambda m: None) -> None:
                 system += (" Use ONLY the numbered web sources given. After every fact put its source link. "
                            "Mark a fact (confirmed) if two different sites agree, otherwise (one source). "
                            f"Today is {date.today():%d %b %Y}. Schedules, prices and dates from past years are NOT current: say they need re-checking. "
+                           "If a booking window or deadline has already passed, say so plainly and give the option still open. "
+                           "Skip any source about a different place or route than the task names. "
                            "End with 'Not confirmed:' listing what you could not verify. Prefer official sites and the newest dates. "
                            "Be specific and concrete: name real products, what each actually shows on screen, and give "
                            "clear recommendations with reasons. No generic advice or buzzwords.")
@@ -392,7 +402,8 @@ def _decision(sarvam, t: dict) -> str:
     system = ("Myelin did the groundwork for a task the person kept putting off. In ONE sentence under 25 words, "
               "say the small decision or action now left for them, concrete and specific (names, options, dates "
               "from the groundwork). Only use dates that appear in the task or groundwork; never invent a date. "
-              "Talk to the person as 'you'. Start with a verb. Return JSON {\"decision\": \"...\"}.")
+              "Keep each fact's meaning exactly (e.g. the time slots open is not an appointment time). "
+              "Talk to the person as 'you', never by name. Start with a verb. Don't include phone numbers or email addresses: name the place or person instead. Return JSON {\"decision\": \"...\"}.")
     user = f"Task: {t['detail']}\nGroundwork:\n{done or 'none'}\nTheir remaining steps: {yours}"
     try:
         if t["private"]:
@@ -405,7 +416,10 @@ def _decision(sarvam, t: dict) -> str:
     for m in list(DATE_RX.finditer(d)):  # a date Myelin can't back up is removed, never shown
         if m.group(0).lower() not in known:
             d = re.sub(r"\s*\b(by|before|on|until)?\s*" + re.escape(m.group(0)) + r"(st|nd|rd|th)?(,? \d{4})?", "", d)
-    return d.strip()
+    # hidden contact details never reach the screen as [EMAIL_1] / [PHONE_3]
+    d = re.sub(r"\s*\b(?:e-?mail|call|phone|ring|text|whatsapp)?\s*\[(?:EMAIL|PHONE|URL|LINK)_\d+\]", "", d, flags=re.I)
+    d = re.sub(r"(?:\s+(?:or|and))+\s+(?=to\b|\.|,|$)", " ", d)
+    return re.sub(r"\s{2,}", " ", d).strip()
 
 
 def groundwork(sarvam, tid: str, progress=lambda m: None) -> None:
